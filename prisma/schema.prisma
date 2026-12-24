@@ -22,25 +22,25 @@ model Event {
 }
 
 model ScheduledEvent {
-  id         String          @id @default(uuid()) @db.Uuid
-  title      String
-  timeZone   String
-  authorHash String
-  revision   Int             @default(1)
-  expiresAt  DateTime        @db.Timestamptz(3)
-  windows    EventWindow[]
-  responses  EventResponse[]
+  id          String          @id @default(uuid()) @db.Uuid
+  title       String
+  timeZone    String
+  authorHash  String
+  revision    Int             @default(1)
+  expiresAtMs BigInt
+  windows     EventWindow[]
+  responses   EventResponse[]
 
-  @@index([expiresAt])
+  @@index([expiresAtMs])
 }
 
 model EventWindow {
   eventId String         @db.Uuid
   event   ScheduledEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  start   DateTime       @db.Timestamptz(3)
-  end     DateTime       @db.Timestamptz(3)
+  startMs BigInt
+  endMs   BigInt
 
-  @@id([eventId, start])
+  @@id([eventId, startMs])
 }
 
 model EventResponse {
@@ -49,7 +49,7 @@ model EventResponse {
   event     ScheduledEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
   ownerHash String
   name      String
-  slots     DateTime[]     @db.Timestamptz(3)
+  slotsMs   BigInt[]
 
   @@unique([eventId, ownerHash])
 }

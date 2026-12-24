@@ -42,7 +42,7 @@ export const responseInput = z.strictObject({
   slots: z.array(z.int()).max(31 * 50),
 })
 
-export type Window = { start: Date; end: Date }
+type Window = { startMs: bigint; endMs: bigint }
 
 function boundary(date: Temporal.PlainDate, time: string, zone: string, end: boolean) {
   const local = time === '24:00' ? date.add({ days: 1 }).toPlainDateTime() : date.toPlainDateTime(time)
@@ -51,7 +51,7 @@ function boundary(date: Temporal.PlainDate, time: string, zone: string, end: boo
   if (!instant.toPlainDateTime().equals(local)) {
     throw new EventError(400, `${time} does not exist on ${date} in ${zone}.`)
   }
-  return new Date(instant.epochMilliseconds)
+  return BigInt(instant.epochMilliseconds)
 }
 
 export function windowsFor(input: z.infer<typeof schedule>, zone: string): Window[] {
@@ -62,26 +62,26 @@ export function windowsFor(input: z.infer<typeof schedule>, zone: string): Windo
   }
   if (start >= end) throw new EventError(400, 'Choose an end time after the start time.')
   return days.map((day) => ({
-    start: boundary(day, start, zone, false),
-    end: boundary(day, end, zone, true),
+    startMs: boundary(day, start, zone, false),
+    endMs: boundary(day, end, zone, true),
   }))
 }
 
 export function expiryFor(windows: Window[], zone: string) {
   // The end is exclusive. Midnight belongs to the day that just finished.
-  const last = Temporal.Instant.fromEpochMilliseconds(windows.at(-1)!.end.getTime() - 1)
+  const last = Temporal.Instant.fromEpochMilliseconds(Number(windows.at(-1)!.endMs) - 1)
   const finalDate = last.toZonedDateTimeISO(zone).toPlainDate()
   const expiry = finalDate.add({ days: 91 }).toZonedDateTime(zone)
   if (expiry.epochMilliseconds <= Date.now()) {
     throw new EventError(400, 'Choose dates for an event that has not expired.')
   }
-  return new Date(expiry.epochMilliseconds)
+  return BigInt(expiry.epochMilliseconds)
 }
 
 export function allowedSlots(windows: Window[]) {
   const slots = new Set<number>()
-  for (const { start, end } of windows) {
-    for (let time = start.getTime(); time < end.getTime(); time += 30 * 60_000) slots.add(time)
+  for (const { startMs, endMs } of windows) {
+    for (let time = Number(startMs); time < Number(endMs); time += 30 * 60_000) slots.add(time)
   }
   return slots
 }

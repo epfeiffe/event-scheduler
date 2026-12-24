@@ -24,12 +24,12 @@ const schedule = { dates: ['2027-01-05', '2027-01-03'], start: '09:00', end: '17
 const input = { title, timeZone, schedule }
 const windows = [3, 5].map((day) => ({
   eventId: id,
-  start: new Date(Date.UTC(2027, 0, day, 14)),
-  end: new Date(Date.UTC(2027, 0, day, 22)),
+  startMs: BigInt(Date.UTC(2027, 0, day, 14)),
+  endMs: BigInt(Date.UTC(2027, 0, day, 22)),
 }))
-const first = windows[0].start.getTime()
+const first = Number(windows[0].startMs)
 const next = first + 1_800_000
-const last = windows[1].start.getTime()
+const last = Number(windows[1].startMs)
 const event: EventDetails = {
   id,
   title,
@@ -37,15 +37,15 @@ const event: EventDetails = {
   revision: 1,
   authorHash: hash(author),
   windows,
-  expiresAt: new Date('2027-04-06T04:00:00Z'),
+  expiresAtMs: BigInt(Date.parse('2027-04-06T04:00:00Z')),
   responses: [
-    { id: 'one', eventId: id, name: 'Sam', ownerHash: hash(author), slots: [new Date(next)] },
+    { id: 'one', eventId: id, name: 'Sam', ownerHash: hash(author), slotsMs: [BigInt(next)] },
     {
       id: 'two',
       eventId: id,
       name: 'Sam',
       ownerHash: hash(guest),
-      slots: [first, next, last].map((s) => new Date(s)),
+      slotsMs: [first, next, last].map(BigInt),
     },
   ],
 }
@@ -89,7 +89,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('Event links and ownership', () => {
-  it('creates sorted UTC windows and returns a public ID and a secure browser cookie', async () => {
+  it('creates sorted epoch windows and returns a public ID and a secure browser cookie', async () => {
     db.scheduledEvent.create.mockResolvedValue({ ...event, responses: [] })
     const result = await request(create, 'POST', { ...input, title: ' Dinner  ' }, { device: author })
     expect(result.status).toBe(201)
@@ -97,8 +97,8 @@ describe('Event links and ownership', () => {
       title,
       timeZone,
       authorHash: hash(author),
-      expiresAt: event.expiresAt,
-      windows: { create: windows.map(({ start, end }) => ({ start, end })) },
+      expiresAtMs: event.expiresAtMs,
+      windows: { create: windows.map(({ startMs, endMs }) => ({ startMs, endMs })) },
     })
     expect(result.data).toEqual({
       title,
@@ -107,7 +107,7 @@ describe('Event links and ownership', () => {
       revision: 1,
       isAuthor: true,
       responses: [],
-      windows: windows.map(({ start, end }) => ({ start: +start, end: +end })),
+      windows: windows.map(({ startMs, endMs }) => ({ start: Number(startMs), end: Number(endMs) })),
     })
     expect(result.header).toHaveBeenCalledWith(
       'Set-Cookie',
@@ -134,7 +134,7 @@ describe('Event links and ownership', () => {
     expect((await request(details, 'GET')).status).toBe(404)
     expect(db.scheduledEvent.findUnique.mock.calls[0][0].where).toEqual({
       id,
-      expiresAt: { gt: new Date() },
+      expiresAtMs: { gt: BigInt(Date.now()) },
     })
     expect((await request(details, 'GET', undefined, { key: 'bad' })).status).toBe(400)
     expect(db.scheduledEvent.findUnique).toHaveBeenCalledTimes(1)
@@ -159,7 +159,7 @@ describe('Event links and ownership', () => {
     expect(db.scheduledEvent.update.mock.calls[0][0].data).toStrictEqual({
       title: undefined,
       timeZone: zone,
-      expiresAt: new Date('2027-04-06T07:00Z'),
+      expiresAtMs: BigInt(Date.parse('2027-04-06T07:00Z')),
       revision: { increment: 1 },
       windows: undefined,
       responses: undefined,
@@ -177,8 +177,11 @@ describe('Event links and ownership', () => {
     const edited = { ...schedule, dates: ['2027-01-03'], start: '09:30' }
     await request(details, 'PATCH', { revision: 1, schedule: edited }, { device: author })
     const { data } = db.scheduledEvent.update.mock.calls[0][0]
-    expect(data.windows).toEqual({ deleteMany: {}, create: [{ start: new Date(next), end: windows[0].end }] })
-    expect(data.responses.update).toEqual([{ where: { id: 'two' }, data: { slots: [new Date(next)] } }])
+    expect(data.windows).toEqual({
+      deleteMany: {},
+      create: [{ startMs: BigInt(next), endMs: windows[0].endMs }],
+    })
+    expect(data.responses.update).toEqual([{ where: { id: 'two' }, data: { slotsMs: [BigInt(next)] } }])
     expect(db.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable' })
   })
 })
@@ -191,7 +194,7 @@ describe('Saving a response', () => {
     const result = await request(respond, 'PUT', answer, { device: guest })
     expect(result.data).toEqual({ id: 'two' })
     const key = { eventId: id, ownerHash: hash(guest) }
-    const data = { name: 'Sam', slots: [new Date(first), new Date(last)] }
+    const data = { name: 'Sam', slotsMs: [BigInt(first), BigInt(last)] }
     expect(db.eventResponse.upsert).toHaveBeenCalledWith({
       where: { eventId_ownerHash: key },
       create: { ...key, ...data },
@@ -199,10 +202,10 @@ describe('Saving a response', () => {
       select: { id: true },
     })
     await request(respond, 'PUT', { ...answer, slots: [] }, { cookie: guest })
-    expect(db.eventResponse.upsert.mock.calls[1][0].update.slots).toEqual([])
+    expect(db.eventResponse.upsert.mock.calls[1][0].update.slotsMs).toEqual([])
   })
 
-  it.each([{ id: 'one' }, { name: ' ' }, { slots: [next + 1] }, { slots: [+windows[0].end] }])(
+  it.each([{ id: 'one' }, { name: ' ' }, { slots: [next + 1] }, { slots: [Number(windows[0].endMs)] }])(
     'refuses invalid selections or attempts to target another participant %j',
     async (bad) => {
       expect((await request(respond, 'PUT', { ...answer, ...bad }, { cookie: guest })).status).toBe(400)

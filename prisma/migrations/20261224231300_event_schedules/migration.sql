@@ -5,7 +5,7 @@ CREATE TABLE "public"."ScheduledEvent" (
     "timeZone" TEXT NOT NULL,
     "authorHash" TEXT NOT NULL,
     "revision" INTEGER NOT NULL DEFAULT 1,
-    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
+    "expiresAtMs" BIGINT NOT NULL,
 
     CONSTRAINT "ScheduledEvent_pkey" PRIMARY KEY ("id")
 );
@@ -13,11 +13,11 @@ CREATE TABLE "public"."ScheduledEvent" (
 -- CreateTable
 CREATE TABLE "public"."EventWindow" (
     "eventId" UUID NOT NULL,
-    "start" TIMESTAMPTZ(3) NOT NULL,
-    "end" TIMESTAMPTZ(3) NOT NULL,
+    "startMs" BIGINT NOT NULL,
+    "endMs" BIGINT NOT NULL,
 
-    CONSTRAINT "EventWindow_positive" CHECK ("end" > "start"),
-    CONSTRAINT "EventWindow_pkey" PRIMARY KEY ("eventId","start")
+    CONSTRAINT "EventWindow_positive" CHECK ("endMs" > "startMs"),
+    CONSTRAINT "EventWindow_pkey" PRIMARY KEY ("eventId","startMs")
 );
 
 -- CreateTable
@@ -26,13 +26,13 @@ CREATE TABLE "public"."EventResponse" (
     "eventId" UUID NOT NULL,
     "ownerHash" TEXT NOT NULL,
     "name" TEXT NOT NULL,
-    "slots" TIMESTAMPTZ(3)[] NOT NULL,
+    "slotsMs" BIGINT[] NOT NULL,
 
     CONSTRAINT "EventResponse_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateIndex
-CREATE INDEX "ScheduledEvent_expiresAt_idx" ON "public"."ScheduledEvent"("expiresAt");
+CREATE INDEX "ScheduledEvent_expiresAtMs_idx" ON "public"."ScheduledEvent"("expiresAtMs");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "EventResponse_eventId_ownerHash_key" ON "public"."EventResponse"("eventId", "ownerHash");

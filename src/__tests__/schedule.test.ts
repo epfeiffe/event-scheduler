@@ -36,8 +36,8 @@ it('preserves each instance of a repeated half hour across fall back', () => {
 it('counts 90 full local days after the last date, even across daylight saving and midnight', () => {
   const dates = ['2027-01-05']
   const day = windowsFor({ dates, ...hours, end: '24:00' }, zone)
-  expect(expiryFor(day, zone)).toEqual(new Date('2027-04-06T04:00Z'))
-  expect(expiryFor(day, 'Asia/Tokyo')).toEqual(new Date('2027-04-06T15:00Z'))
+  expect(expiryFor(day, zone)).toBe(BigInt(Date.parse('2027-04-06T04:00Z')))
+  expect(expiryFor(day, 'Asia/Tokyo')).toBe(BigInt(Date.parse('2027-04-06T15:00Z')))
   vi.setSystemTime(new Date('2027-04-06T04:00Z'))
   expect(() => expiryFor(day, zone)).toThrow('expired')
 })

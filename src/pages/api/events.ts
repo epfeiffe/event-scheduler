@@ -11,7 +11,7 @@ export default eventApi({
         title,
         timeZone,
         authorHash: ownerHash!,
-        expiresAt: expiryFor(windows, timeZone),
+        expiresAtMs: expiryFor(windows, timeZone),
         windows: { create: windows },
       },
       include: includeDetails,

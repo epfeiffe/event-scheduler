@@ -13,7 +13,7 @@ export default eventApi({
       const key = { eventId: event.id, ownerHash: ownerHash! }
       const data = {
         name,
-        slots: [...new Set(slots)].sort((a, b) => a - b).map((slot) => new Date(slot)),
+        slotsMs: [...new Set(slots)].sort((a, b) => a - b).map(BigInt),
       }
       // The browser credential identifies the response, never a name or a public response ID.
       return tx.eventResponse.upsert({

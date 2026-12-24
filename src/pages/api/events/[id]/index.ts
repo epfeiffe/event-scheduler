@@ -24,12 +24,12 @@ export default eventApi({
         const allowed = allowedSlots(windows)
         const responses = await tx.eventResponse.findMany({
           where: { eventId: event.id },
-          select: { id: true, slots: true },
+          select: { id: true, slotsMs: true },
         })
         for (const response of responses) {
-          const slots = response.slots.filter((slot) => allowed.has(slot.getTime()))
-          if (slots.length !== response.slots.length) {
-            updates.push({ where: { id: response.id }, data: { slots } })
+          const slotsMs = response.slotsMs.filter((slot) => allowed.has(Number(slot)))
+          if (slotsMs.length !== response.slotsMs.length) {
+            updates.push({ where: { id: response.id }, data: { slotsMs } })
           }
         }
       }
@@ -39,7 +39,7 @@ export default eventApi({
         data: {
           title,
           timeZone,
-          expiresAt: expiryFor(windows, zone),
+          expiresAtMs: expiryFor(windows, zone),
           revision: { increment: 1 },
           windows: schedule ? { deleteMany: {}, create: windows } : undefined,
           responses: updates.length ? { update: updates } : undefined,

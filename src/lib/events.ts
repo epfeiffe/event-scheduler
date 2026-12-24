@@ -4,7 +4,7 @@ import { parse } from './event-api'
 import { EventError } from './schedule'
 
 export const includeDetails = {
-  windows: { orderBy: { start: 'asc' } },
+  windows: { orderBy: { startMs: 'asc' } },
   responses: { orderBy: { id: 'asc' } },
 } as const
 
@@ -18,18 +18,18 @@ export function publicEvent(event: EventDetails, owner: string | null) {
     timeZone: event.timeZone,
     revision: event.revision,
     isAuthor: event.authorHash === owner,
-    windows: event.windows.map(({ start, end }) => ({ start: start.getTime(), end: end.getTime() })),
-    responses: event.responses.map(({ id, ownerHash, name, slots }) => ({
+    windows: event.windows.map(({ startMs, endMs }) => ({ start: Number(startMs), end: Number(endMs) })),
+    responses: event.responses.map(({ id, ownerHash, name, slotsMs }) => ({
       id,
       name,
       mine: ownerHash === owner,
-      slots: slots.map((slot) => slot.getTime()),
+      slots: slotsMs.map(Number),
     })),
   }
 }
 
 export function liveEvent(key: unknown) {
-  return { id: parse(z.uuidv4(), key), expiresAt: { gt: new Date() } }
+  return { id: parse(z.uuidv4(), key), expiresAtMs: { gt: BigInt(Date.now()) } }
 }
 
 export function requireEvent<T>(event: T | null): T {

@@ -64,6 +64,8 @@ The standalone availability editor at `/` still shares plain text. The following
 - `PUT /api/events/{id}/response` accepts `{ "name": "Sam", "revision": 1, "slots": [] }`. Include only selected 30-minute start instants. An empty array clears availability. Each device owns one response per event and different participants can share a name.
 - `PATCH /api/events/{id}` requires the author's credential and current `revision`. Send only the fields that changed. A time zone edit without a new `schedule` preserves all instants. Sending a full replacement schedule interprets those dates and hours in the resulting zone and removes out-of-range selections. Reload after a `409` before retrying.
 
+PostgreSQL stores the start, end, selected half hours and expiration as Unix epoch milliseconds in `BIGINT` fields. The IANA zone determines which local dates and times those numbers represent. The API converts Prisma's bigints to JSON numbers.
+
 Windows span at most 31 calendar dates including gaps. The exclusive end can be `24:00`. A spring clock change skips missing half hours and invalidates missing boundaries. A fall change spans both copies of a repeated hour. Events and responses become inaccessible after 90 full calendar days following the last event date. Physical deletion is pending a cleanup job.
 
 ## Project Dependencies
