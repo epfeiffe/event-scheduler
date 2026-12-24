@@ -1,101 +1,115 @@
-'use client';
-import { useRef, useState } from "react";
-import { days, hours } from "./constants";
-import "./time.selector.css";
-import { Button } from "baseui/button";
+'use client'
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from 'baseui/button'
+import { weekFor, weekLabel } from './availability'
+import AvailabilityGrid from './availability-grid'
+import Selection from './selection'
+import Icon from './ui-icon'
+import styles from './page.module.css'
+
+function Header() {
+  const help = useRef<HTMLDialogElement>(null)
+  return (
+    <header className={styles.header}>
+      <div className={styles.wrap}>
+        <div className={styles.brand}>Event Scheduler</div>
+        <button className={styles.help} onClick={() => help.current?.showModal()}>
+          <Icon name="help" /> How it works
+        </button>
+        <dialog ref={help} aria-labelledby="help-title">
+          <h2 id="help-title">How it works</h2>
+          <h3>Mark your free time</h3>
+          <p>
+            Tap a half hour to select it or tap again to remove it. Hold and drag to select a range. With a
+            keyboard, use the arrow keys and Space.
+          </p>
+          <h3>Share your times</h3>
+          <p>
+            Share a list of your times and time zone as a message. Your selections stay on this page until
+            you reload or close it.
+          </p>
+          <h3>Add to your home screen</h3>
+          <p>
+            On iPhone, open Safari’s Share menu and choose Add to Home Screen. On Android, choose Install
+            app or Add to Home screen in your browser menu.
+          </p>
+          <form method="dialog">
+            <Button type="submit">Got it</Button>
+          </form>
+        </dialog>
+      </div>
+    </header>
+  )
+}
 
 export default function Home() {
-  const [selected, setSelected] = useState(new Set());
-  const selecting = useRef<boolean>(true);
-  const [loading, setLoading] = useState(false);
-  const [eventId, setEventId] = useState<number | null>(null);
+  const [today, setToday] = useState<Date | null>(null)
+  const [offset, setOffset] = useState(0)
+  const [selected, setSelected] = useState(new Set<number>())
 
-  const toggleSlot = (key: string) => {
-    setSelected((prev) => {
-      const copy = new Set(prev);
-      if (copy.has(key)) {
-        copy.delete(key);
-      } else {
-        copy.add(key);
-      }
-      return copy;
-    });
-  };
-
-  // TODO: Remove test createEvent and handler
-  // replace with real implementation and unit test
-  const createEvent = async () => {
-    setLoading(true);
-    try {
-      const response = await fetch('/api/events', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      if (response.ok) {
-        const event = await response.json();
-        setEventId(event.id);
-        alert(`Event created with ID: ${event.id}`);
-      } else {
-        alert('Failed to create event');
-      }
-    } catch (error) {
-      alert('Error creating event: ' + String(error));
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Local calendar dates and time zone are only known in the browser.
+  useEffect(() => setToday(new Date()), [])
+  const week = useMemo(() => today && weekFor(today, offset), [today, offset])
+  const zone = useMemo(
+    () =>
+      today &&
+      new Intl.DateTimeFormat('en-US', { timeZoneName: 'longGeneric' })
+        .formatToParts(today)
+        .find((part) => part.type === 'timeZoneName')?.value,
+    [today],
+  )
 
   return (
     <>
-      <table className="time-grid">
-        <thead>
-          <tr>
-            <th></th>
-            {days.map(day => <th key={day}>{day}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {hours.map(hour => (
-            <tr key={hour}>
-              <th>{hour}</th>
-              {days.map(day => {
-                const key = `${day}-${hour}`;
-                const isActive = selected.has(key);
-                return (
-                  <td
-                    key={key}
-                    className={isActive ? "selected" : ""}
-                    onClick={() => toggleSlot(key)}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      selecting.current = !isActive;
-                    }}
-                    onMouseMove={(e) => {
-                      e.preventDefault();
-                      if (e.buttons === 1) { // Left mouse button is pressed
-                        if (selecting.current && !isActive) toggleSlot(key);
-                        else if (!selecting.current && isActive) toggleSlot(key);
-                      }
-                    }}
-                  />
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {/** TODO: Remove test buttons */}
-      <Button
-        onClick={() => {
-          console.log("Selected slots:", Array.from(selected).join(", "));
-        }}
-      >
-        Log Selected Slots
-      </Button>
-      <Button onClick={createEvent} disabled={loading}>
-        {loading ? 'Creating...' : 'Create Event'}
-      </Button>
-      {eventId && <p>Created Event ID: {eventId}</p>}
+      <Header />
+      <main className={styles.wrap}>
+        <div className={styles.intro}>
+          <div>
+            <h1>Your availability</h1>
+            <p>Tap a slot or hold and drag to mark when you’re free.</p>
+          </div>
+          <span className={styles.zone}>
+            <Icon name="globe" size={17} />
+            {zone}
+          </span>
+        </div>
+        <div className={styles.workspace}>
+          <section aria-label="Weekly calendar" className={styles.calendar}>
+            <div className={styles.toolbar}>
+              <h2 aria-live="polite">{week && weekLabel(week)}</h2>
+              <div className={styles.navigation}>
+                <Button
+                  size="compact"
+                  kind="secondary"
+                  onClick={() => {
+                    setToday(new Date())
+                    setOffset(0)
+                  }}
+                >
+                  Today
+                </Button>
+                <button aria-label="Previous week" onClick={() => setOffset(offset - 1)}>
+                  <Icon name="left" />
+                </button>
+                <button aria-label="Next week" onClick={() => setOffset(offset + 1)}>
+                  <Icon name="right" />
+                </button>
+              </div>
+            </div>
+            {week && (
+              <AvailabilityGrid
+                key={offset}
+                week={week}
+                startsToday={offset === 0}
+                selected={selected}
+                onChange={setSelected}
+              />
+            )}
+          </section>
+          <Selection selected={selected} onChange={setSelected} />
+        </div>
+      </main>
     </>
-  );
+  )
 }
