@@ -44,9 +44,9 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 ## Event API
 
-The standalone availability editor at `/` still shares plain text. The following endpoints support persistent group events.
+Create a group event at `/` and share its public `/e/{id}` link. Use the original browser to edit settings. The separate `/availability` editor still shares plain text and keeps selections only until reload.
 
-- `POST /api/events` creates an event. Send a JSON body like the one below with a private, randomly generated UUID v4 in the `X-Scheduler-Device` header. The response contains the public event ID and sets a secure HTTP-only cookie. The browser should keep the private UUID in IndexedDB. Never put it in a URL.
+- `POST /api/events` creates an event. Send a JSON body like the one below with a private, randomly generated UUID v4 in the `X-Scheduler-Device` header. The response contains the public event ID and sets a secure HTTP-only cookie. The browser keeps the private UUID in IndexedDB. Never put it in a URL.
 
 ```json
 {

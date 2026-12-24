@@ -1,0 +1,167 @@
+.nav {
+  padding: 10px 0 10px 6px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.nav:hover { text-decoration: underline; }
+
+.container {
+  margin: 22px auto 0;
+  width: min(940px, 100% - 32px);
+  padding-bottom: calc(28px + env(safe-area-inset-bottom));
+}
+
+.intro {
+  margin-bottom: 18px;
+  padding-right: min(25%, 130px);
+  background: url(/free-time.svg) right center / min(25%, 130px) auto no-repeat;
+}
+.intro p { font-size: 14px; margin-top: 4px; text-wrap: pretty; }
+
+.form, .schedule {
+  min-width: 0;
+  margin: 0;
+  padding: 18px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 5px 18px #21487806;
+}
+
+.form { display: grid; gap: 16px; grid-template-columns: minmax(0,1fr); }
+.form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; min-width: 0; }
+.form input:not([type=checkbox]), .form select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding-inline: 12px;
+  background: #f8fbff;
+  border: 1px solid #d2e0f0;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 400;
+}
+.form input::placeholder { color: #7588a2; }
+.form select { cursor: pointer; }
+.form input[type=checkbox] { margin: 0; width: 19px; height: 19px; accent-color: var(--brand); }
+.change label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.change p { font-size: 14px; margin-top: 6px; }
+
+.picker { min-width: 0; }
+.between, .count, .overview, .links, .monthControls, .schedule p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.between, .count, .overview { justify-content: space-between; }
+.monthControls { gap: 6px; }
+.monthControls button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--brand);
+  background: var(--sky);
+}
+.month {
+  margin: 6px -3px 0;
+  display: grid;
+  grid-template-columns: repeat(7,minmax(0,1fr));
+  align-items: center;
+  justify-items: center;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  row-gap: 2px;
+}
+.month span { color: var(--muted); font-size: 12px; padding-block: 3px 6px; }
+.month button {
+  width: min(100% - 3px, 46px);
+  height: 40px;
+  border-radius: 12px;
+  font-weight: 500;
+}
+.month button:disabled { color: #abb9c9; }
+.month [aria-current] { color: var(--brand); box-shadow: inset 0 0 0 1.5px #97c1ff; font-weight: 700; }
+.month button[aria-pressed=true] { color: white; background: var(--brand); font-weight: 650; }
+@media (hover:hover) {
+  .monthControls button:hover, .month button[aria-pressed=false]:enabled:hover { background: #e6f1ff; }
+}
+.count {
+  margin-top: 8px;
+  min-height: 34px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.count button, .submit > button[type=button] {
+  color: var(--brand);
+  font-weight: 600;
+  min-height: 38px;
+}
+.hours { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.submit { text-align: center; }
+.submit > button[type=submit], .links > button:last-of-type, .links dialog > button {
+  min-height: 46px;
+  padding-inline: 18px;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 12px;
+}
+.submit > button[type=submit] { width: 100%; min-height: 50px; }
+.submit p { font-size: 13px; margin-top: 10px; }
+.container [role=alert] { color: #ae2626; font-size: 15px; margin: 0 0 12px; }
+.overview { margin-bottom: 20px; flex-wrap: wrap; gap: 15px; }
+.overview h1 { overflow-wrap: anywhere; }
+.links { gap: 18px; font-size: 14px; }
+.links > button:first-child:not(:only-of-type) { font-weight: 600; min-height: 44px; }
+.schedule ul { list-style: none; padding: 0; margin-block: 16px; }
+.schedule li { padding-block: 12px; border-top: 1px solid var(--line); }
+.schedule p { margin-top: 8px; font-size: 14px; }
+.links dialog textarea { min-height: 90px; }
+
+@media (max-width: 599px) {
+  .form { gap: 13px; padding: 16px; }
+  .container { margin-top: 16px; }
+  .intro { margin-bottom: 14px; }
+  .form :is(button,input,select) { scroll-margin-bottom: 40px; }
+  .month button { height: 38px; }
+}
+
+@media (max-width: 370px) {
+  .container { width: calc(100% - 20px); }
+  .intro { padding-right: 0; background: none; }
+  .form { padding: 14px; }
+  .form select { padding-inline: 6px; }
+  .nav { font-size: 12px; }
+}
+@media (min-width: 600px) {
+  .container { width: min(940px,100% - 64px); margin-top: 36px; }
+  .intro { margin-bottom: 24px; min-height: 92px; }
+  .intro p { font-size: 16px; margin-top: 8px; }
+  .form, .schedule { padding: 28px; gap: 22px; }
+  .month button { height: 46px; font-size: 16px; }
+  .month span { font-size: 13px; }
+  .month { margin-top: 14px; row-gap: 5px; }
+  .count { margin-top: 14px; font-size: 14px; }
+  .nav { font-size: 15px; }
+}
+@media (min-width: 800px) {
+  .form:has(.picker) {
+    grid-template-columns: minmax(0,1.15fr) minmax(0,1fr);
+    grid-template-rows: auto auto auto auto 1fr;
+    align-items: start;
+    padding: 32px;
+    column-gap: 38px;
+    row-gap: 0;
+  }
+  .form:has(.picker) > :not(.picker) { grid-column: 2; }
+  .form:has(.picker) > :not(.picker, .title) { margin-top: 24px; }
+  .picker {
+    grid-area: 1 / 1 / -1;
+    border-right: 1px solid var(--line);
+    padding-right: 38px;
+    height: 100%;
+  }
+  .title { grid-row: 1; }
+  .submit { align-self: end; }
+  .form:not(:has(.picker)) { max-width: 540px; margin-inline: auto; }
+}
