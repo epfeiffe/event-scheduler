@@ -21,7 +21,7 @@ pipx run --spec diff-cover==12.0.0 diff-cover coverage/lcov.info --compare-branc
 
 ## Getting Started
 
-Configure `.env` and Docker as described below. Confirm that `DATABASE_URL` points to your local development database before applying the checked-in migrations. The production build script also applies migrations.
+Configure `.env` and Docker as described below. Confirm that `DATABASE_URL` points to your local development database before applying the checked-in migrations. The migration creates new tables and preserves existing rows in the original ID-only `Event` table.
 
 ```bash
 docker compose up -d
@@ -42,9 +42,31 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Event API
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The standalone availability editor at `/` still shares plain text. The following endpoints support persistent group events.
+
+- `POST /api/events` creates an event. Send a JSON body like the one below with a private, randomly generated UUID v4 in the `X-Scheduler-Device` header. The response contains the public event ID and sets a secure HTTP-only cookie. The browser should keep the private UUID in IndexedDB. Never put it in a URL.
+
+```json
+{
+  "title": "Dinner",
+  "timeZone": "America/New_York",
+  "schedule": {
+    "dates": ["2027-01-03", "2027-01-05"],
+    "start": "17:30",
+    "end": "21:00"
+  }
+}
+```
+
+- `GET /api/events/{id}` returns the event, its revision, half-open windows, and all names and selections. Times are Unix milliseconds. A cookie or device header identifies the author's `isAuthor` flag and the participant's `mine` flag. Anyone with the event ID can read the public data.
+- `PUT /api/events/{id}/response` accepts `{ "name": "Sam", "revision": 1, "slots": [] }`. Include only selected 30-minute start instants. An empty array clears availability. Each device owns one response per event and different participants can share a name.
+- `PATCH /api/events/{id}` requires the author's credential and current `revision`. Send only the fields that changed. A time zone edit without a new `schedule` preserves all instants. Sending a full replacement schedule interprets those dates and hours in the resulting zone and removes out-of-range selections. Reload after a `409` before retrying.
+
+PostgreSQL stores the start, end, selected half hours and expiration as Unix epoch milliseconds in `BIGINT` fields. The IANA zone determines which local dates and times those numbers represent. The API converts Prisma's bigints to JSON numbers.
+
+Windows span at most 31 calendar dates including gaps. The exclusive end can be `24:00`. A spring clock change skips missing half hours and invalidates missing boundaries. A fall change spans both copies of a repeated hour. Events and responses become inaccessible after 90 full calendar days following the last event date. Physical deletion is pending a cleanup job.
 
 ## Project Dependencies
 
@@ -143,6 +165,8 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 
 ## Deploy on Vercel
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- Production uses `DATABASE_URL`. With `VERCEL_ENV=production`, `npm run build` applies pending migrations before compiling. Check that the target is the production database before merging.
+- Previews use only `PREVIEW_DATABASE_URL`. Point it at a separate preview database. After checking that target, apply migrations there explicitly with `DATABASE_URL="$PREVIEW_DATABASE_URL" npx prisma migrate deploy`. An unconfigured preview still builds and serves the UI. Storage requests return HTTP 503.
+- Local builds skip migrations. Use the development setup above.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

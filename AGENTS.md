@@ -22,7 +22,7 @@
 - Enforce ownership on the server. Only the author can change event settings and each participant can edit only their own response. Keep edit credentials out of shared links and public responses. A matching name grants no access.
 - Persist events and responses in PostgreSQL through Prisma. Keep development and production data separate. Use the existing Vercel deployment and keep infrastructure costs low.
 - Expire events and their responses 90 days after the final event date.
-- Never reset an existing database or remove its volume. Check the database target before running commands that can change data or schema, including `npm run build`, which applies migrations.
+- Never reset an existing database or remove its volume. Check the database target before running commands that can change data or schema. `npm run build` applies migrations only when `VERCEL_ENV=production`. Previews need a separate `PREVIEW_DATABASE_URL` and explicit migrations.
 
 ## Follow-up work
 
