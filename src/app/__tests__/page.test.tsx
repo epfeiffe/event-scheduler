@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { Provider as StyletronProvider } from 'styletron-react'
-import { styletron } from '@/styletron'
+import Providers from '../providers'
 import Home from '../page'
 
 afterEach(cleanup)
 
 function renderHome() {
-  render(<StyletronProvider value={styletron}><Home /></StyletronProvider>)
+  render(<Providers><Home /></Providers>)
 }
 
 describe('Availability grid', () => {
