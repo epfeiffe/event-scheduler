@@ -7,9 +7,10 @@
     "build": "prisma migrate deploy && prisma generate && next build",
     "postinstall": "prisma generate",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
     "test": "vitest",
-    "coverage": "vitest run --coverage"
+    "coverage": "npm test -- --run --coverage"
   },
   "dependencies": {
     "@prisma/client": "^6.16.2",

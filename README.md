@@ -1,14 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Event Scheduler
+
+## Local quality checks
+
+CI uses Node.js 24. Run the same checks without starting PostgreSQL. The install step generates Prisma Client and the API tests mock the database client.
+
+```bash
+npm ci
+npm run lint
+npm run typecheck
+npm run coverage
+```
+
+Vitest requires 95% line coverage across application code in `src/`, including files that tests never import. GitHub Actions also requires 90% coverage of executable lines added or modified since the PR branched from its target. PRs without changed executable lines still run the full suite.
+
+To reproduce the diff check locally after running coverage, use [pipx](https://pipx.pypa.io/) with Python 3.11 or newer. Substitute the parent branch for `origin/main` on a stacked PR.
+
+```bash
+pipx run --spec diff-cover==12.0.0 diff-cover coverage/lcov.info --compare-branch=origin/main --fail-under=90
+```
 
 ## Getting Started
 
-First, initialize the database if you haven't already:
+Configure `.env` and Docker as described below. Confirm that `DATABASE_URL` points to your local development database before applying the checked-in migrations. The production build script also applies migrations.
 
 ```bash
-npx prisma migrate reset
+docker compose up -d
+npx prisma migrate deploy
 ```
 
-Second, run the development server:
+Then run the development server:
 
 ```bash
 npm run dev
@@ -77,15 +97,13 @@ docker ps -a # list all containers
 docker stop $CONTAINER_NAME # stop a running container
 docker rm $CONTAINER_NAME # remove a container
 docker volume ls # list container volumes
-docker volume rm $VOLUME_NAME # remove a container volume
 ```
 
-Docker volumes are created to persist local database information between container sessions. Removing them can help if there are credential issues where the $POSTGRES_USER is not recognized. Updates to the schema.prisma or docker-compose.yml files can cause these errors.
+Docker volumes preserve local database data between container sessions. If authentication fails, check the credentials used to initialize the existing volume.
 
 #### Additional Database Commands
 ```bash
 npx prisma migrate dev --name init # generates new schema migrations, only run if making changes to schema.prisma
-npx prisma migrate reset # drop any existing database, recreate the schema and database, reapply all prior migrations in prisma/migrations folder
 docker exec -it local-postgres psql -U $POSTGRES_USER -d postgres # connect to the database
 ```
 
@@ -100,10 +118,10 @@ CREATE DATABASE $POSTGRES_USER # create a new database if necessary
 \h # help with SQL commands
 ```
 
-Before testing client side code with ```new PrismaClient()```, run:
+After editing the Prisma schema, regenerate the server's client:
 
 ```bash
-npm prisma generate
+npx prisma generate
 ```
 
 ### VS Code Extensions
