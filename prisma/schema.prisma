@@ -14,6 +14,42 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// Preserve rows created by the original ID-only endpoint.
 model Event {
-  id       Int      @id @default(autoincrement())
+  id Int @id @default(autoincrement())
+
+  @@ignore
+}
+
+model ScheduledEvent {
+  id         String          @id @default(uuid()) @db.Uuid
+  title      String
+  timeZone   String
+  authorHash String
+  revision   Int             @default(1)
+  expiresAt  DateTime        @db.Timestamptz(3)
+  windows    EventWindow[]
+  responses  EventResponse[]
+
+  @@index([expiresAt])
+}
+
+model EventWindow {
+  eventId String         @db.Uuid
+  event   ScheduledEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  start   DateTime       @db.Timestamptz(3)
+  end     DateTime       @db.Timestamptz(3)
+
+  @@id([eventId, start])
+}
+
+model EventResponse {
+  id        String         @id @default(uuid()) @db.Uuid
+  eventId   String         @db.Uuid
+  event     ScheduledEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  ownerHash String
+  name      String
+  slots     DateTime[]     @db.Timestamptz(3)
+
+  @@unique([eventId, ownerHash])
 }

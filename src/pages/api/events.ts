@@ -1,18 +1,21 @@
-import type { NextApiRequest, NextApiResponse } from 'next';
-import prisma from '../../lib/prisma';
+import { eventApi, parse } from '@/lib/event-api'
+import { includeDetails, publicEvent } from '@/lib/events'
+import { createInput, expiryFor, windowsFor } from '@/lib/schedule'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (req.method === 'POST') {
-    try {
-      const newEvent = await prisma.event.create({
-        data: {}, // empty for now, will just create a row with auto-increment id
-      });
-      res.status(200).json(newEvent);
-    } catch (error) {
-      res.status(500).json({ error });
-    }
-  } else {
-    res.setHeader('Allow', ['POST']);
-    res.status(405).end(`Method ${req.method} Not Allowed`);
-  }
-}
+export default eventApi({
+  async POST({ db, req, ownerHash }) {
+    const { title, timeZone, schedule } = parse(createInput, req.body)
+    const windows = windowsFor(schedule, timeZone)
+    const event = await db.scheduledEvent.create({
+      data: {
+        title,
+        timeZone,
+        authorHash: ownerHash!,
+        expiresAt: expiryFor(windows, timeZone),
+        windows: { create: windows },
+      },
+      include: includeDetails,
+    })
+    return publicEvent(event, ownerHash)
+  },
+})
