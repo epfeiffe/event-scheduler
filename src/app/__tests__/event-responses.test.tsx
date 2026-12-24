@@ -1,0 +1,174 @@
+import 'fake-indexeddb/auto'
+import { useState } from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import EventResponses from '../event-responses'
+import Providers from '../providers'
+import type { SharedEvent } from '../event-client'
+import { eventPages } from '../event-pages'
+import { slotMs } from '../availability'
+
+const local = new Intl.DateTimeFormat().resolvedOptions().timeZone
+const timeZone = local === 'America/New_York' ? 'America/Detroit' : 'America/New_York'
+const start = Date.parse('2027-01-05T22:00Z')
+const windows = Array.from({ length: 6 }, (_, d) => {
+  const date = start + 86_400_000 * d
+  return { start: date, end: date + 2 * slotMs }
+})
+const shared: SharedEvent = {
+  id: 'public',
+  title: 'Dinner',
+  timeZone,
+  revision: 2,
+  isAuthor: true,
+  windows,
+  responses: [],
+}
+const original = { id: 'a', name: 'Sam', mine: true, slots: [start, start + slotMs] }
+const other = { id: 'b', name: 'Sam', mine: false, slots: [start] }
+const fetcher = vi.fn()
+const edit = vi.fn()
+function mount(responses: SharedEvent['responses'] = [], zone = timeZone) {
+  function Screen() {
+    const [event, setEvent] = useState({ ...shared, responses, timeZone: zone })
+    return <EventResponses event={event} edit={edit} onSaved={setEvent} />
+  }
+  render(
+    <Providers>
+      <Screen />
+    </Providers>,
+  )
+}
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const click = (name: string | RegExp) => fireEvent.click(button(name))
+const cells = () => within(screen.getByRole('table')).getAllByRole('button')
+function name(value: string) {
+  fireEvent.change(screen.getByLabelText('Your name'), { target: { value } })
+}
+const answer = (i = 0) => JSON.parse(fetcher.mock.calls[i][1].body)
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetcher.mockReset())
+  edit.mockClear()
+})
+afterEach(cleanup)
+
+it('starts unavailable and saves only on explicit submission across multiple date pages', async () => {
+  fetcher.mockResolvedValueOnce(Response.json({ id: 'new' }))
+  mount()
+  expect(cells().every((c) => c.getAttribute('aria-pressed') === 'false')).toBe(true)
+  click('Save availability')
+  expect(screen.getByRole('alert').textContent).toMatch(/name/)
+  name(' Alex ')
+  fireEvent.click(cells()[0])
+  expect(screen.getByText('Unsaved changes')).toBeTruthy()
+  expect(screen.getByText('30 min selected')).toBeTruthy()
+  expect(fireEvent(window, new Event('beforeunload', { cancelable: true }))).toBe(false)
+  click('Next dates')
+  expect(cells()).toHaveLength(2)
+  fireEvent.click(cells()[1])
+  click('Previous dates')
+  expect(cells()[0].getAttribute('aria-pressed')).toBe('true')
+  expect(fetcher).not.toHaveBeenCalled()
+  click('Save availability')
+  await screen.findByText('Availability saved')
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  expect(fetcher.mock.calls[0][0]).toBe('/api/events/public/response')
+  expect(fetcher.mock.calls[0][1].method).toBe('PUT')
+  expect(answer()).toEqual({ name: 'Alex', revision: 2, slots: [start, windows[5].start + slotMs] })
+  expect(button('Save availability').hasAttribute('disabled')).toBe(true)
+  expect(fireEvent(window, new Event('beforeunload', { cancelable: true }))).toBe(true)
+  click('Group (1)')
+  expect(screen.getByText('Alex (you)')).toBeTruthy()
+  expect(screen.getByText('1 of 1 available')).toBeTruthy()
+})
+
+it('keeps unsaved selections separate from the group and retains a rejected change for retry', async () => {
+  fetcher
+    .mockResolvedValueOnce(Response.json({ error: 'Schedule changed.' }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ id: 'a' }))
+  mount([original, other])
+  expect((screen.getByLabelText('Your name') as HTMLInputElement).value).toBe('Sam')
+  click('Clear all')
+  click('Group (2)')
+  expect(screen.getByText('2 of 2 available')).toBeTruthy()
+  click(/My availability/)
+  click('Save availability')
+  expect((await screen.findByRole('alert')).textContent).toBe('Schedule changed.')
+  expect(screen.getByText('No times selected')).toBeTruthy()
+  click('Save availability')
+  await screen.findByText('Availability saved')
+  expect(answer(1)).toEqual({ revision: 2, name: 'Sam', slots: [] })
+  click('Group (2)')
+  expect(screen.getByText('1 of 2 available')).toBeTruthy()
+  expect(screen.getByText('Sam (you)')).toBeTruthy()
+  expect(screen.getByText('Sam')).toBeTruthy()
+})
+
+it('inspects overlap by touch, mouse and keyboard, and filters duplicate names by response ID', () => {
+  mount([original, other])
+  click('Group (2)')
+  const [first, second] = cells()
+  expect(first.textContent).toBe('2')
+  expect(first.getAttribute('data-level')).toBe('4')
+  expect(first.getAttribute('aria-label')).toContain('2 of 2 available')
+  fireEvent.touchStart(second, { touches: [{}] })
+  fireEvent.click(second)
+  expect(screen.getByText('0 of 2 available')).toBeTruthy()
+  fireEvent.mouseDown(first, { button: 0 })
+  fireEvent.mouseEnter(second, { buttons: 1 })
+  fireEvent.click(first)
+  fireEvent.keyDown(first, { key: 'ArrowDown' })
+  expect(document.activeElement).toBe(cells()[5])
+  expect(screen.getByText('1 of 2 available')).toBeTruthy()
+  expect(screen.getByText('Unavailable')).toBeTruthy()
+  const filter = screen.getByLabelText('Show availability for')
+  fireEvent.change(filter, { target: { value: 'b' } })
+  expect(screen.getByText('0 of 1 available')).toBeTruthy()
+  fireEvent.change(filter, { target: { value: 'a' } })
+  expect(screen.getByText('1 of 1 available')).toBeTruthy()
+  click('My availability')
+  expect(cells()[0].getAttribute('aria-pressed')).toBe('true')
+  expect(screen.queryByText('Unsaved changes')).toBeNull()
+})
+
+it('switches the viewing zone without editing the event, moving a selection, or polling', () => {
+  mount([original])
+  const select = screen.getByLabelText('Display time zone')
+  fireEvent.change(select, { target: { value: local } })
+  expect(cells()[0].getAttribute('aria-pressed')).toBe('true')
+  expect(fetcher).not.toHaveBeenCalled()
+  cleanup()
+  mount([], local)
+  expect(screen.queryByLabelText('Display time zone')).toBeNull()
+  click('Group (0)')
+  expect(screen.getByText('No responses yet')).toBeTruthy()
+})
+
+it('confirms before discarding a dirty response to edit the event', async () => {
+  mount()
+  name('Sam')
+  vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true))
+  click('Edit event')
+  expect(edit).not.toHaveBeenCalled()
+  click('Edit event')
+  await waitFor(() => expect(edit).toHaveBeenCalledOnce())
+})
+
+it('shows local midnight, missing hours and both occurrences of a repeated hour on separate clock scales', () => {
+  const late = [{ start: Date.parse('2027-01-01T07:30Z'), end: Date.parse('2027-01-01T08:30Z') }]
+  const [dec, jan] = eventPages(late, 'America/Los_Angeles')
+  expect(dec.title).toBe('Dec 31, 2026')
+  expect(jan.title).toBe('Jan 1, 2027')
+  expect(dec.labels).toEqual(['11:30 PM', '12 AM'])
+  expect(jan.week[0].slots).toEqual([late[0].start + slotMs])
+  const [spring, fall] = eventPages(
+    [
+      { start: Date.parse('2027-03-14T06:30Z'), end: Date.parse('2027-03-14T08:00Z') },
+      { start: Date.parse('2027-11-07T05:00Z'), end: Date.parse('2027-11-07T07:00Z') },
+    ],
+    'America/New_York',
+  )
+  expect(spring.labels.slice(0, 2)).toEqual(['1:30 AM EST', '3 AM EDT'])
+  expect(fall.labels).toEqual(['1 AM EDT', '1:30 AM EDT', '1 AM EST', '1:30 AM EST', '2 AM EST'])
+})

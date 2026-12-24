@@ -12,6 +12,7 @@ export function weekFor(today: Date, offset: number) {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset * 7 + day, 8)
     return {
       date,
+      dayNumber: date.getDate(),
       label: dayLabel.format(date),
       weekday: weekday.format(date),
       slots: Array.from({ length: 24 }, (_, slot) => date.getTime() + slot * slotMs),

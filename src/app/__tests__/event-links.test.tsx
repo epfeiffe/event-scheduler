@@ -86,6 +86,36 @@ it('validates a draft, supports disjoint dates across months and routes to only 
   expect(fetcher.mock.calls[0][1].headers['X-Scheduler-Device']).toEqual(device)
 })
 
+it('retains the latest saved response through cancel and a zone-only edit with the calendar open', async () => {
+  const pacific = {
+    ...event,
+    timeZone: 'America/Los_Angeles',
+    revision: 2,
+    responses: [{ id: 'me', name: 'June', slots: [event.windows[0].start], mine: true }],
+  }
+  fetcher
+    .mockResolvedValueOnce(response(event))
+    .mockResolvedValueOnce(response({ id: 'me' }))
+    .mockResolvedValueOnce(response(pacific))
+  mount(<EventPage />)
+  await screen.findByText('Dinner')
+  set('Your name', 'June')
+  click('Tue, Jan 5, 5 PM to 5:30 PM')
+  click('Save availability')
+  await screen.findByText('Availability saved')
+  click('Edit event')
+  click('Cancel')
+  expect(screen.getByText('Availability saved')).toBeTruthy()
+  expect(button('Tue, Jan 5, 5 PM to 5:30 PM').getAttribute('aria-pressed')).toBe('true')
+  click('Edit event')
+  fireEvent.click(screen.getByLabelText('Change dates or hours'))
+  set('Event time zone', 'America/Los_Angeles')
+  click('Save changes')
+  await screen.findByText('Dinner')
+  expect(body(2)).not.toHaveProperty('schedule')
+  expect(button('Tue, Jan 5, 2 PM to 2:30 PM').getAttribute('aria-pressed')).toBe('true')
+})
+
 it('shares a clean URL through the native sheet and a copyable link, and hides edits from guests', async () => {
   fetcher.mockResolvedValueOnce(response({ ...event, isAuthor: false }))
   const share = vi.fn().mockResolvedValue(undefined)

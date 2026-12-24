@@ -1,11 +1,12 @@
 import { update } from 'idb-keyval'
 import type { publicEvent } from '@/lib/events'
-import type { createInput, editInput } from '@/lib/schedule'
+import type { createInput, editInput, responseInput } from '@/lib/schedule'
 import type { z } from 'zod'
 
 export type SharedEvent = ReturnType<typeof publicEvent>
 export type EventDraft = z.infer<typeof createInput>
 export type EventEdit = z.infer<typeof editInput>
+type Answer = z.infer<typeof responseInput>
 
 export const eventPath = (id: string) => `/e/${encodeURIComponent(id)}`
 
@@ -24,13 +25,20 @@ async function deviceHeaders(): Promise<Record<string, string>> {
   }
 }
 
-export async function eventRequest(
+export function eventRequest(id: string, method: 'PUT', data: Answer): Promise<{ id: string }>
+export function eventRequest(
   id: string,
   method: 'GET' | 'POST' | 'PATCH',
   data?: EventDraft | EventEdit,
-): Promise<SharedEvent> {
+): Promise<SharedEvent>
+export async function eventRequest(
+  id: string,
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT',
+  data?: EventDraft | EventEdit | Answer,
+) {
   const headers = await deviceHeaders()
-  const response = await fetch(id ? '/api/events/' + encodeURIComponent(id) : '/api/events', {
+  const path = id ? '/api/events/' + encodeURIComponent(id) : '/api/events'
+  const response = await fetch(method === 'PUT' ? path + '/response' : path, {
     method,
     headers: { ...headers, 'Content-Type': 'application/json' },
     mode: 'same-origin',
