@@ -1,10 +1,21 @@
 // @vitest-environment node
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Button } from 'baseui/button'
 import { ServerInsertedHTMLContext } from 'next/navigation'
 import RootLayout from '../layout'
 import manifest from '../manifest'
+
+vi.mock('@vercel/analytics/next', () => ({ Analytics: () => <span data-analytics /> }))
+afterEach(() => vi.unstubAllEnvs())
+
+it('mounts Vercel Analytics only in a Vercel deployment', () => {
+  const render = () => renderToStaticMarkup(<RootLayout>Scheduler</RootLayout>)
+  vi.stubEnv('VERCEL', undefined)
+  expect(render()).not.toContain('data-analytics')
+  vi.stubEnv('VERCEL', '1')
+  expect(render()).toContain('data-analytics')
+})
 
 it('renders the document and its Base Web content on the server', () => {
   const callbacks: Array<() => React.ReactNode> = []
