@@ -17,7 +17,7 @@
 
 .header .wrap { min-height: 66px; }
 .brand, .help, .zone, .row h2, .navigation { display: flex; align-items: center; gap: 9px; }
-.brand { font-weight: 700; letter-spacing: -.04em; font-size: 18px; }
+.brand { font-weight: 700; letter-spacing: -.04em; font-size: 18px; color: var(--ink); text-decoration: none; }
 .brand::before {
   content: "";
   background: url(/calendar.svg) center / contain no-repeat;
