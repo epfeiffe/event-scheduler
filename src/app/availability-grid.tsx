@@ -9,9 +9,16 @@ type Props = {
   startsToday: boolean
   selected: Set<number>
   onChange: (selection: Set<number>) => void
+  labels?: string[]
+  group?: {
+    counts: Map<number, number>
+    total: number
+    active: number
+    inspect: (slot: number) => void
+  }
 }
 
-export default function AvailabilityGrid({ week, startsToday, selected, onChange }: Props) {
+export default function AvailabilityGrid({ week, startsToday, selected, onChange, labels, group }: Props) {
   const drag = useRef<(Anchor & { moved: boolean }) | null>(null)
   const cancelTouch = useRef<(() => void) | null>(null)
   const [focus, setFocus] = useState<Position>({ day: 0, row: 0 })
@@ -105,7 +112,7 @@ export default function AvailabilityGrid({ week, startsToday, selected, onChange
   return (
     <table
       className={styles.grid}
-      aria-label="Availability in 30-minute slots"
+      aria-label={group ? 'Group availability' : 'Availability in 30-minute slots'}
       onMouseLeave={() => {
         drag.current = null
       }}
@@ -115,18 +122,18 @@ export default function AvailabilityGrid({ week, startsToday, selected, onChange
           <th scope="col">
             <span className={styles.hidden}>Time</span>
           </th>
-          {week.map(({ date, weekday }, i) => (
+          {week.map(({ date, weekday, dayNumber }, i) => (
             <th scope="col" key={date.getTime()} aria-current={startsToday && i === 0 ? 'date' : undefined}>
               {weekday}
-              <span>{date.getDate()}</span>
+              <span>{dayNumber}</span>
             </th>
           ))}
         </tr>
       </thead>
       <tbody>
         {week[0].slots.map((time, row) => {
-          const start = timeLabel(time)
-          const end = timeLabel(time + slotMs)
+          const start = labels?.[row] ?? timeLabel(time)
+          const end = labels?.[row + 1] ?? timeLabel(time + slotMs)
           return (
             <tr key={row}>
               <th scope="row">
@@ -134,36 +141,52 @@ export default function AvailabilityGrid({ week, startsToday, selected, onChange
               </th>
               {week.map(({ label, slots }, day) => {
                 const slot = slots[row]
+                const description = `${label}, ${start} to ${end}`
+                const count = group?.counts.get(slot) ?? 0
+                const level = group && Math.ceil((4 * count) / Math.max(1, group.total))
                 return (
                   <td key={slot}>
                     <button
-                      aria-label={`${label}, ${start} to ${end}`}
-                      aria-pressed={selected.has(slot)}
+                      aria-label={
+                        group ? `${description}, ${count} of ${group.total} available` : description
+                      }
+                      aria-pressed={group ? undefined : selected.has(slot)}
+                      data-level={level}
+                      data-active={group?.active === slot || undefined}
                       title={`${start} – ${end}`}
                       data-cell={`${day}-${row}`}
                       tabIndex={focus.day === day && focus.row === row ? 0 : -1}
-                      onFocus={() => setFocus({ day, row })}
+                      onFocus={() => {
+                        setFocus({ day, row })
+                        group?.inspect(slot)
+                      }}
                       onKeyDown={(event) => move(event, day, row)}
                       onTouchStart={(event) => {
+                        if (group) return
                         cancelTouch.current?.()
                         if (event.touches.length === 1) startTouch(event.currentTarget, day, row)
                       }}
                       onMouseDown={(event) => {
-                        if (event.button === 0) drag.current = { day, row, initial: selected, moved: false }
+                        if (!group && event.button === 0)
+                          drag.current = { day, row, initial: selected, moved: false }
                       }}
                       onMouseEnter={(event) => {
+                        if (group) return
                         if (event.buttons === 1 && drag.current) {
                           drag.current.moved = true
                           paint(drag.current, day, row)
                         }
                       }}
                       onClick={(event) => {
+                        if (group) return group.inspect(slot)
                         if (!event.detail || !drag.current?.moved) {
                           paint({ day, row, initial: selected }, day, row)
                         }
                         drag.current = null
                       }}
-                    />
+                    >
+                      {group && count > 0 ? count : null}
+                    </button>
                   </td>
                 )
               })}
@@ -173,7 +196,7 @@ export default function AvailabilityGrid({ week, startsToday, selected, onChange
       </tbody>
       <tfoot aria-hidden="true">
         <tr>
-          <th>{timeLabel(week[0].slots.at(-1)! + slotMs)}</th>
+          <th>{labels?.at(-1) ?? timeLabel(week[0].slots.at(-1)! + slotMs)}</th>
           <td colSpan={week.length} />
         </tr>
       </tfoot>

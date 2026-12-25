@@ -49,12 +49,15 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
     setError('')
     const details = { title: title.trim(), timeZone: zone }
     const schedule = { dates, start, end }
+    // Merely opening the date picker must not reinterpret wall times in a new zone.
+    const changed =
+      !initial || initial.start !== start || initial.end !== end || initial.dates.join() !== dates.join()
     try {
       const saved = existing
         ? await eventRequest(existing.id, 'PATCH', {
             ...details,
             revision: existing.revision,
-            ...(replace && { schedule }),
+            ...(replace && changed && { schedule }),
           })
         : await eventRequest('', 'POST', { ...details, schedule })
       onSaved(saved)
