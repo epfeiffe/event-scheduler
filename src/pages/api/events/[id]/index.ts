@@ -27,7 +27,17 @@ export default eventApi({
           select: { id: true, slotsMs: true },
         })
         for (const response of responses) {
-          const slotsMs = response.slotsMs.filter((slot) => allowed.has(Number(slot)))
+          const slotsMs = response.slotsMs.filter((slot) => {
+            if (allowed.has(Number(slot))) return true
+            // Some zones shift the grid by 15 minutes. Never round or erase an in-range answer.
+            if (windows.some(({ startMs, endMs }) => startMs <= slot && slot < endMs)) {
+              throw new EventError(
+                400,
+                'Saved times fall between these half hours. Edit the hours in the original time zone first.',
+              )
+            }
+            return false
+          })
           if (slotsMs.length !== response.slotsMs.length) {
             updates.push({ where: { id: response.id }, data: { slotsMs } })
           }

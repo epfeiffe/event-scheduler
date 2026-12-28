@@ -3,6 +3,7 @@ import { Button } from 'baseui/button'
 import { eventPath, eventRequest, type SharedEvent } from './event-client'
 import { eventPages, overlap } from './event-pages'
 import AvailabilityGrid from './availability-grid'
+import EventHeader from './event-header'
 import ShareButton from './share-button'
 import Icon from './ui-icon'
 import styles from './event.module.css'
@@ -132,7 +133,7 @@ export default function EventResponses({ event, edit, onSaved }: Props) {
     }
   }
 
-  return (
+  const content = (
     <main className={grid.main}>
       <div className={styles.overview}>
         <h1>{event.title}</h1>
@@ -285,5 +286,11 @@ export default function EventResponses({ event, edit, onSaved }: Props) {
       </div>
       <p className={grid.reload}>Reload to see new responses.</p>
     </main>
+  )
+  return (
+    <>
+      <EventHeader dirty={dirty} />
+      {content}
+    </>
   )
 }

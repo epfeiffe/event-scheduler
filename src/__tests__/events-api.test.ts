@@ -106,6 +106,7 @@ describe('Event links and ownership', () => {
       id,
       revision: 1,
       isAuthor: true,
+      editSchedule: { ...schedule, dates: ['2027-01-03', '2027-01-05'] },
       responses: [],
       windows: windows.map(({ startMs, endMs }) => ({ start: Number(startMs), end: Number(endMs) })),
     })
@@ -169,6 +170,17 @@ describe('Event links and ownership', () => {
     expect(clock.format(result.data.windows[0].end)).toBe('2 PM')
     expect(result.data.responses[1].slots).toEqual([first, next, last])
     expect(result.header).not.toHaveBeenCalledWith('Set-Cookie', expect.anything())
+  })
+
+  it('refuses to erase in-window answers when an edit shifts the grid by 15 minutes', async () => {
+    const zone = 'Asia/Kathmandu'
+    db.scheduledEvent.findUnique.mockResolvedValue({ ...event, timeZone: zone })
+    db.eventResponse.findMany.mockResolvedValue(event.responses)
+    const edited = { dates: ['2027-01-03'], start: '19:30', end: '21:00' }
+    const result = await request(details, 'PATCH', { revision: 1, schedule: edited }, { device: author })
+    expect(result.status).toBe(400)
+    expect(result.data.error).toContain('original time zone')
+    expect(db.scheduledEvent.update).not.toHaveBeenCalled()
   })
 
   it('trims only out-of-window selections in the same transaction as the edit', async () => {

@@ -67,6 +67,31 @@ export function windowsFor(input: z.infer<typeof schedule>, zone: string): Windo
   }))
 }
 
+// Only prefill fields that round-trip through the same DST rules as a schedule edit.
+// A converted time can refer to just the second occurrence of a repeated hour.
+export function scheduleFor(windows: Window[], zone: string) {
+  const local = (ms: bigint) => Temporal.Instant.fromEpochMilliseconds(Number(ms)).toZonedDateTimeISO(zone)
+  const clock = (ms: bigint) => local(ms).toPlainTime().toString({ smallestUnit: 'minute' })
+  const end = clock(windows[0].endMs)
+  const result = schedule.safeParse({
+    dates: windows.map(({ startMs }) => local(startMs).toPlainDate().toString()),
+    start: clock(windows[0].startMs),
+    end: end === '00:00' ? '24:00' : end,
+  })
+  if (!result.success) return null
+  try {
+    const rebuilt = windowsFor(result.data, zone)
+    return rebuilt.every(
+      ({ startMs, endMs }, i) => startMs === windows[i].startMs && endMs === windows[i].endMs,
+    )
+      ? result.data
+      : null
+  } catch (error) {
+    if (error instanceof EventError) return null
+    throw error
+  }
+}
+
 export function expiryFor(windows: Window[], zone: string) {
   // The end is exclusive. Midnight belongs to the day that just finished.
   const last = Temporal.Instant.fromEpochMilliseconds(Number(windows.at(-1)!.endMs) - 1)

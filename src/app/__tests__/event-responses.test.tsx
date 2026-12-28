@@ -8,6 +8,29 @@ import type { SharedEvent } from '../event-client'
 import { eventPages } from '../event-pages'
 import { slotMs } from '../availability'
 
+const navigate = vi.fn()
+vi.mock('next/link', () => ({
+  default: ({
+    onNavigate,
+    children,
+  }: {
+    onNavigate: (e: { preventDefault: () => void }) => void
+    children: React.ReactNode
+  }) => (
+    <a
+      href="#test"
+      onClick={(e) => {
+        e.preventDefault()
+        const preventDefault = vi.fn()
+        onNavigate({ preventDefault })
+        if (!preventDefault.mock.calls.length) navigate()
+      }}
+    >
+      {children}
+    </a>
+  ),
+}))
+
 const local = new Intl.DateTimeFormat().resolvedOptions().timeZone
 const timeZone = local === 'America/New_York' ? 'America/Detroit' : 'America/New_York'
 const start = Date.parse('2027-01-05T22:00Z')
@@ -171,4 +194,26 @@ it('shows local midnight, missing hours and both occurrences of a repeated hour 
   )
   expect(spring.labels.slice(0, 2)).toEqual(['1:30 AM EST', '3 AM EDT'])
   expect(fall.labels).toEqual(['1 AM EDT', '1:30 AM EDT', '1 AM EST', '1:30 AM EST', '2 AM EST'])
+})
+
+it('guards both header links until availability is saved or discarded', async () => {
+  const confirm = vi.fn().mockReturnValue(false)
+  vi.stubGlobal('confirm', confirm)
+  fetcher.mockResolvedValueOnce(Response.json({ id: 'new' }))
+  mount()
+  name('Alex')
+  const home = screen.getByRole('link', { name: 'Event Scheduler' })
+  const create = screen.getByRole('link', { name: 'New event' })
+  fireEvent.click(home)
+  fireEvent.click(create)
+  expect(navigate).not.toHaveBeenCalled()
+  expect(confirm).toHaveBeenCalledTimes(2)
+  confirm.mockReturnValueOnce(true)
+  fireEvent.click(create)
+  expect(navigate).toHaveBeenCalledOnce()
+  click('Save availability')
+  await screen.findByText('Availability saved')
+  fireEvent.click(home)
+  expect(navigate).toHaveBeenCalledTimes(2)
+  expect(confirm).toHaveBeenCalledTimes(3)
 })

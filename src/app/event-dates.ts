@@ -1,5 +1,3 @@
-import type { EventDraft, SharedEvent } from './event-client'
-
 export function dateKey(time: number, timeZone: string) {
   return new Intl.DateTimeFormat('sv-SE', {
     timeZone,
@@ -38,33 +36,4 @@ export function fitsSpan(dates: string[], day: string) {
     Math.abs(Date.parse(dates[0]) - Date.parse(day)) <= limit &&
     Math.abs(Date.parse(dates.at(-1)!) - Date.parse(day)) <= limit
   )
-}
-
-export function scheduleFor(event: SharedEvent): EventDraft['schedule'] | null {
-  const clock = new Intl.DateTimeFormat('en-GB', {
-    timeZone: event.timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  })
-  const dates: string[] = []
-  const [first] = event.windows
-  const start = clock.format(first.start)
-  const end = clock.format(first.end) === '00:00' ? '24:00' : clock.format(first.end)
-  // A zone change can move a window across midnight or change its local hours on only some dates.
-  // Never offer an inaccurate reconstruction for a subsequent schedule edit.
-  for (const window of event.windows) {
-    const date = dateKey(window.start, event.timeZone)
-    if (
-      dateKey(window.end - 1, event.timeZone) !== date ||
-      clock.format(window.start) !== start ||
-      clock.format(window.end) !== clock.format(first.end) ||
-      !fitsSpan(dates, date) ||
-      ![start, end].every((t) => /:(00|30)$/.test(t)) ||
-      start >= end
-    )
-      return null
-    dates.push(date)
-  }
-  return { dates, start, end }
 }

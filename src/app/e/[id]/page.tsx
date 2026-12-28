@@ -28,46 +28,43 @@ function EventScreen({ id }: { id: string }) {
       active = false
     }
   }, [id, attempt])
-  if (error)
-    return (
-      <main className={styles.container}>
-        <p role="alert">{error}</p>
-        <Button
-          onClick={() => {
-            setError('')
-            setAttempt((a) => a + 1)
+  if (event && !editing)
+    return <EventResponses event={event} edit={() => setEditing(true)} onSaved={setEvent} />
+
+  return (
+    <>
+      <EventHeader />
+      {error ? (
+        <main className={styles.container}>
+          <p role="alert">{error}</p>
+          <Button
+            onClick={() => {
+              setError('')
+              setAttempt((a) => a + 1)
+            }}
+          >
+            Try again
+          </Button>
+        </main>
+      ) : !event ? (
+        <main className={styles.container}>
+          <p role="status">Loading event…</p>
+        </main>
+      ) : (
+        <EventForm
+          existing={event}
+          onCancel={() => setEditing(false)}
+          onSaved={(saved) => {
+            setEvent(saved)
+            setEditing(false)
           }}
-        >
-          Try again
-        </Button>
-      </main>
-    )
-  if (!event)
-    return (
-      <main className={styles.container}>
-        <p role="status">Loading event…</p>
-      </main>
-    )
-  if (editing)
-    return (
-      <EventForm
-        existing={event}
-        onCancel={() => setEditing(false)}
-        onSaved={(saved) => {
-          setEvent(saved)
-          setEditing(false)
-        }}
-      />
-    )
-  return <EventResponses event={event} edit={() => setEditing(true)} onSaved={setEvent} />
+        />
+      )}
+    </>
+  )
 }
 
 export default function EventPage() {
   const { id } = useParams<{ id: string }>()!
-  return (
-    <>
-      <EventHeader />
-      <EventScreen key={id} id={id} />
-    </>
-  )
+  return <EventScreen key={id} id={id} />
 }
