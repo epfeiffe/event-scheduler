@@ -98,6 +98,7 @@ export function checkDraft(args, run = execFileSync) {
     refs.base.sha !== baseOid ||
     refs.head.ref !== head ||
     refs.head.sha !== headOid ||
+    latest.head_sha !== headOid ||
     latest.conclusion !== 'success'
   ) {
     return 'Waiting for Quality on the reviewed PR and target'
@@ -114,7 +115,14 @@ export function checkDraft(args, run = execFileSync) {
   if (!quality || preview?.state !== 'SUCCESS') {
     return 'Expected successful Quality and Vercel checks'
   }
-  // An old green check on the same head cannot cover a newly advanced parent.
+  // The associated PR in the runs API tracks its current base even for old runs.
+  // Use the coverage step's recorded environment to verify the actual comparison.
+  const log = run('gh', ['run', 'view', String(latest.id), '-R', 'epfeiffe/event-scheduler', '--log'], {
+    encoding: 'utf8',
+    maxBuffer: 8 * 1024 * 1024,
+  })
+  const tested = log.match(/\tChanged line coverage \(90%\)\t[^\n]*\sBASE_SHA: ([a-f0-9]{40})\s*$/m)
+  if (tested?.[1] !== baseOid) return 'Quality has not verified this base commit'
   run('git', ['merge-base', '--is-ancestor', baseOid, headOid])
   return null
 }

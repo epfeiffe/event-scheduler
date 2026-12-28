@@ -14,8 +14,9 @@ const quality = {
 const vercel = { context: 'Vercel', state: 'SUCCESS' }
 const page = (nodes) => ({ pageInfo: { hasNextPage: false }, nodes })
 
-let pr, checks, run, workflow
+let pr, checks, run, workflow, log
 beforeEach(() => {
+  log = `Quality\tChanged line coverage (90%)\t2026-12-28T00:00:00Z   BASE_SHA: ${baseRefOid}\n`
   checks = { state: 'SUCCESS', contexts: page([quality, vercel]) }
   pr = {
     state: 'OPEN',
@@ -32,6 +33,7 @@ beforeEach(() => {
   }
   workflow = {
     id: 101,
+    head_sha: headRefOid,
     run_number: 2,
     conclusion: 'success',
     pull_requests: [
@@ -44,6 +46,7 @@ beforeEach(() => {
   }
   run = vi.fn((command, params) => {
     if (command === 'git') return
+    if (params[0] === 'run') return log
     if (params[1] === 'graphql') return JSON.stringify({ data: { viewer, repository: { pullRequest: pr } } })
     return JSON.stringify({ workflow_runs: [{ ...workflow, id: 100, run_number: 1 }, workflow] })
   })
@@ -57,7 +60,7 @@ it('verifies the exact draft and ancestry for a clean review', () => {
     ['api', 'graphql', '-F', `number=${number}`, '-f', expect.stringContaining('event-scheduler')],
     { encoding: 'utf8' },
   )
-  expect(run).toHaveBeenNthCalledWith(3, 'git', ['merge-base', '--is-ancestor', baseRefOid, headRefOid])
+  expect(run).toHaveBeenNthCalledWith(4, 'git', ['merge-base', '--is-ancestor', baseRefOid, headRefOid])
 })
 
 it.each([[], ['--help', ...args.slice(1)], [...args.slice(0, 4), 'HEAD']].map((input) => [input]))(
@@ -118,6 +121,13 @@ it('rejects a green job from a different PR or stale target', () => {
   ref.base.sha = baseRefOid
   ref.number++
   expect(checkDraft(args, run)).toBeTruthy()
+})
+
+it('rejects a retargeted PR until the coverage step actually used the new base', () => {
+  log = log.replace(baseRefOid, 'c'.repeat(40))
+  expect(checkDraft(args, run)).toContain('base commit')
+  log = ''
+  expect(checkDraft(args, run)).toContain('base commit')
 })
 
 it('stops on API errors and a parent outside the reviewed history', () => {
