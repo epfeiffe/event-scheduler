@@ -1,0 +1,4 @@
+interface:
+  display_name: "Scheduler PR Review"
+  short_description: "Review and refine a queue of scheduler draft PRs"
+  default_prompt: "Use $scheduler-review to iterate with a fresh reviewer on my agreed queue and leave draft PRs for my final review."
