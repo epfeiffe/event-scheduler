@@ -6,7 +6,6 @@ import Home from '../page'
 import EventPage from '../e/[id]/page'
 import Providers from '../providers'
 import { eventRequest, type SharedEvent } from '../event-client'
-import { scheduleFor } from '../event-dates'
 
 const { push, id } = vi.hoisted(() => ({ push: vi.fn(), id: '8c174e84-6656-42bc-83e1-479683570875' }))
 vi.mock('next/navigation', async (original) => ({
@@ -19,6 +18,7 @@ const event: SharedEvent = {
   title: 'Dinner',
   timeZone: 'America/New_York',
   isAuthor: true,
+  editSchedule: { dates: ['2027-01-05'], start: '17:00', end: '21:00' },
   revision: 1,
   windows: [{ start: Date.parse('2027-01-05T22:00Z'), end: Date.parse('2027-01-06T02:00Z') }],
   responses: [],
@@ -90,6 +90,7 @@ it('retains the latest saved response through cancel and a zone-only edit with t
   const pacific = {
     ...event,
     timeZone: 'America/Los_Angeles',
+    editSchedule: { dates: ['2027-01-05'], start: '14:00', end: '18:00' },
     revision: 2,
     responses: [{ id: 'me', name: 'June', slots: [event.windows[0].start], mine: true }],
   }
@@ -135,7 +136,14 @@ it('shares a clean URL through the native sheet and a copyable link, and hides e
 it('lets the author cancel, change the zone without rebuilding windows, or explicitly replace hours', async () => {
   fetcher
     .mockResolvedValueOnce(response(event))
-    .mockResolvedValueOnce(response({ ...event, timeZone: 'America/Los_Angeles', revision: 2 }))
+    .mockResolvedValueOnce(
+      response({
+        ...event,
+        timeZone: 'America/Los_Angeles',
+        editSchedule: { dates: ['2027-01-05'], start: '14:00', end: '18:00' },
+        revision: 2,
+      }),
+    )
     .mockResolvedValueOnce(response({ error: 'Schedule changed.' }, 409))
   mount(<EventPage />)
   await screen.findByText('Dinner')
@@ -185,10 +193,14 @@ it('uses a cookie if IndexedDB is blocked, and explains when the server needs st
   await expect(eventRequest(id, 'PATCH')).rejects.toThrow('Allow site storage')
 })
 
-it('reconstructs midnight accurately and refuses to flatten shifted windows into incorrect dates', () => {
-  const start = Date.parse('2027-01-05T20:00Z')
-  const until = (end: string) => scheduleFor({ ...event, windows: [{ start, end: Date.parse(end) }] })
-  expect(until('2027-01-06T05:00Z')).toEqual({ dates: ['2027-01-05'], start: '15:00', end: '24:00' })
-  expect(until('2027-01-06T06:00Z')).toBeNull()
-  expect(until('2027-01-06T01:15Z')).toBeNull()
+it('explains when a converted schedule requires explicit replacement', async () => {
+  fetcher.mockResolvedValueOnce(response({ ...event, editSchedule: null }))
+  mount(<EventPage />)
+  await screen.findByText('Dinner')
+  click('Edit event')
+  fireEvent.click(screen.getByLabelText('Change dates or hours'))
+  expect(screen.getByText(/Choose all dates and hours/)).toBeTruthy()
+  click('Save changes')
+  expect(screen.getByRole('alert').textContent).toContain('date')
+  expect(fetcher).toHaveBeenCalledOnce()
 })

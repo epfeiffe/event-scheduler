@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from 'baseui/button'
 import { eventRequest, type SharedEvent } from './event-client'
-import { dateKey, scheduleFor } from './event-dates'
+import { dateKey } from './event-dates'
 import EventCalendar from './event-calendar'
 import Icon from './ui-icon'
 import styles from './event.module.css'
@@ -25,7 +25,7 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
   const [title, setTitle] = useState(existing?.title ?? '')
   const [zone, setZone] = useState(existing?.timeZone ?? '')
   const [zones, setZones] = useState<string[]>([])
-  const [initial] = useState(() => existing && scheduleFor(existing))
+  const initial = existing?.editSchedule
   const [dates, setDates] = useState(initial?.dates ?? [])
   const [start, setStart] = useState(initial?.start ?? '09:00')
   const [end, setEnd] = useState(initial?.end ?? '17:00')
@@ -95,6 +95,12 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
                 <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />{' '}
                 Change dates or hours
               </label>
+              {replace && !initial && (
+                <p>
+                  The current times don’t fit one daily window in this time zone. Choose all dates and hours
+                  again to replace them.
+                </p>
+              )}
               <p>
                 {replace
                   ? 'Times outside the new schedule will be removed from all responses.'

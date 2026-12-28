@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { allowedSlots, expiryFor, windowsFor } from '@/lib/schedule'
+import { allowedSlots, expiryFor, scheduleFor, windowsFor } from '@/lib/schedule'
 
 const zone = 'America/New_York'
 const hours = { start: '00:00', end: '04:00' }
@@ -40,4 +40,17 @@ it('counts 90 full local days after the last date, even across daylight saving a
   expect(expiryFor(day, 'Asia/Tokyo')).toBe(BigInt(Date.parse('2027-04-06T15:00Z')))
   vi.setSystemTime(new Date('2027-04-06T04:00Z'))
   expect(() => expiryFor(day, zone)).toThrow('expired')
+})
+
+it('only reconstructs an edit if every window round-trips, including midnight and both 1 AMs', () => {
+  const oneDay = (date: string, start: string, end: string) => ({ dates: [date], start, end })
+  const midnight = oneDay('2027-01-05', '15:00', '24:00')
+  const day = windowsFor(midnight, zone)
+  expect(scheduleFor(day, zone)).toEqual(midnight)
+  expect(scheduleFor(day, 'America/Halifax')).toBeNull()
+  expect(scheduleFor(day, 'Asia/Kathmandu')).toBeNull()
+  const full = oneDay('2027-11-07', '01:00', '02:00')
+  expect(scheduleFor(windowsFor(full, zone), zone)).toEqual(full)
+  const second = windowsFor(oneDay('2027-11-07', '06:00', '07:00'), 'UTC')
+  expect(scheduleFor(second, zone)).toBeNull()
 })

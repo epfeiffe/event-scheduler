@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Prisma, PrismaClient } from '@/generated/prisma/client'
 import { parse } from './event-api'
-import { EventError } from './schedule'
+import { EventError, scheduleFor } from './schedule'
 
 export const includeDetails = {
   windows: { orderBy: { startMs: 'asc' } },
@@ -12,12 +12,14 @@ export type EventDetails = Prisma.ScheduledEventGetPayload<{ include: typeof inc
 
 // Pick public fields explicitly. Neither stored hashes nor private credentials leave the server.
 export function publicEvent(event: EventDetails, owner: string | null) {
+  const isAuthor = event.authorHash === owner
   return {
     id: event.id,
     title: event.title,
     timeZone: event.timeZone,
     revision: event.revision,
-    isAuthor: event.authorHash === owner,
+    isAuthor,
+    ...(isAuthor && { editSchedule: scheduleFor(event.windows, event.timeZone) }),
     windows: event.windows.map(({ startMs, endMs }) => ({ start: Number(startMs), end: Number(endMs) })),
     responses: event.responses.map(({ id, ownerHash, name, slotsMs }) => ({
       id,
