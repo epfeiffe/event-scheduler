@@ -74,7 +74,13 @@ On an event page, enter your name, mark half-hour slots and choose **Save availa
 
 PostgreSQL stores the start, end, selected half hours and expiration as Unix epoch milliseconds in `BIGINT` fields. The IANA zone determines which local dates and times those numbers represent. The API converts Prisma's bigints to JSON numbers.
 
-Windows span at most 31 calendar dates including gaps. The exclusive end can be `24:00`. A spring clock change skips missing half hours and invalidates missing boundaries. A fall change spans both copies of a repeated hour. Events and responses become inaccessible after 90 full calendar days following the last event date. Physical deletion is pending a cleanup job.
+Windows span at most 31 calendar dates including gaps. The exclusive end can be `24:00`. A spring clock change skips missing half hours and invalidates missing boundaries. A fall change spans both copies of a repeated hour. Events and responses become inaccessible after 90 full calendar days following the last event date. The API enforces that cutoff even if cleanup has not run.
+
+### Expired records
+
+Vercel schedules `GET /api/cron/expire-events` daily during the 08:00 UTC hour. Before deploying, verify the production database target and set a random `CRON_SECRET` in the Vercel **Production** environment only. Vercel sends it as a bearer token. Leave it out of client code and URLs. Without the secret or database, and outside production, the endpoint returns 503.
+
+Each authorized invocation deletes up to 500 expired events. PostgreSQL also deletes their windows and responses. The legacy Event table is untouched. Check Vercel logs for errors. A full batch can leave a backlog for the next day. Repeated invocations only process records that have reached their cutoff.
 
 ## Project Dependencies
 
