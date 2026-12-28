@@ -213,7 +213,9 @@ it('loads private events on demand and links to the public URL with no credentia
     isAuthor: true,
     timeZone: event.timeZone,
   }
-  fetcher.mockResolvedValueOnce(response([item, { ...item, title: 'Lunch', id: 'other', isAuthor: false }]))
+  fetcher.mockResolvedValueOnce(
+    response([item, { ...item, title: 'Lunch', id: 'other', isAuthor: false, timeZone: 'Unsupported/Zone' }]),
+  )
   mount(<Home />)
   expect(fetcher).not.toHaveBeenCalled()
   click('My events')
@@ -221,7 +223,7 @@ it('loads private events on demand and links to the public URL with no credentia
   const dinner = await screen.findByRole('link', { name: /Dinner/ })
   expect(dinner.getAttribute('href')).toBe('/e/' + id)
   expect(dinner.textContent).toContain('Jan 1, 2027 · Created')
-  expect(screen.getByRole('link', { name: /Lunch/ }).textContent).toContain('Responded')
+  expect(screen.getByRole('link', { name: /Lunch/ }).textContent).toContain('Jan 2, 2027 UTC · Responded')
   expect(fetcher).toHaveBeenCalledOnce()
   expect(fetcher.mock.calls[0][0]).toBe('/api/my-events')
   expect(fetcher.mock.calls[0][1]).toMatchObject({
@@ -240,10 +242,10 @@ it('offers a manual retry and explains when a browser has no saved events', asyn
   expect(await screen.findByText(/No events here yet/)).toBeTruthy()
 })
 
-it('shows manual install steps when the native prompt is unavailable', () => {
+it('shows manual install steps when the native prompt is unavailable', async () => {
   mount(<Home />)
   click('Install app')
-  expect(screen.getByRole('dialog', { name: 'Add to Home Screen' })).toBeTruthy()
+  expect(await screen.findByRole('dialog', { name: 'Add to Home Screen' })).toBeTruthy()
   expect(screen.getByText(/Safari/)).toBeTruthy()
   expect(screen.getByText(/Chrome menu/)).toBeTruthy()
 })
@@ -263,7 +265,7 @@ it('uses a native install offer only once and hides the button when installed', 
   expect(prompt).toHaveBeenCalledOnce()
   expect(screen.queryByRole('dialog')).toBeNull()
   click('Install app')
-  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(await screen.findByRole('dialog')).toBeTruthy()
   expect(prompt).toHaveBeenCalledOnce()
   fireEvent(window, new Event('appinstalled'))
   expect(screen.queryByRole('button', { name: 'Install app' })).toBeNull()
@@ -279,4 +281,56 @@ it('hides the install action on acceptance and recovers from a revoked offer', a
   offer(vi.fn().mockResolvedValue({ outcome: 'accepted' }))
   click('Install app')
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Install app' })).toBeNull())
+})
+
+it('preserves a one-shot install offer and accepted state across client navigation', async () => {
+  const prompt = vi.fn().mockResolvedValue({ outcome: 'accepted' })
+  const { rerender } = mount(<div>Shared event</div>)
+  offer(prompt)
+  rerender(
+    <Providers>
+      <Home />
+    </Providers>,
+  )
+  rerender(
+    <Providers>
+      <div>Shared event</div>
+    </Providers>,
+  )
+  rerender(
+    <Providers>
+      <Home />
+    </Providers>,
+  )
+  await act(async () => {
+    click('Install app')
+  })
+  expect(prompt).toHaveBeenCalledOnce()
+  rerender(
+    <Providers>
+      <div>Shared event</div>
+    </Providers>,
+  )
+  rerender(
+    <Providers>
+      <Home />
+    </Providers>,
+  )
+  expect(screen.queryByRole('button', { name: 'Install app' })).toBeNull()
+})
+
+it('keeps an unfamiliar event zone intact while rendering a usable UTC grid', async () => {
+  const timeZone = 'Unsupported/Zone'
+  fetcher
+    .mockResolvedValueOnce(response({ ...event, timeZone }))
+    .mockResolvedValueOnce(response({ ...event, timeZone, revision: 2 }))
+  mount(<EventPage />)
+  await screen.findByText('Dinner')
+  expect(button('Tue, Jan 5, 10 PM to 10:30 PM')).toBeTruthy()
+  click('Edit event')
+  fireEvent.click(screen.getByLabelText('Change dates or hours'))
+  set('Event title', 'Updated')
+  click('Save changes')
+  await screen.findByText('Dinner')
+  expect(body(1)).toEqual({ title: 'Updated', timeZone, revision: 1 })
 })

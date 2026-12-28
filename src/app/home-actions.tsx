@@ -1,9 +1,17 @@
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { Button } from 'baseui/button'
 import { eventPath, myEvents } from './event-client'
+import { InstallContext } from './install-provider'
+import { displayZone } from './event-dates'
 import Icon from './ui-icon'
 import styles from './home.module.css'
+
+function firstDate(start: number, zone: string) {
+  const timeZone = displayZone(zone)
+  const date = new Date(start).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone })
+  return timeZone === zone ? date : date + ' UTC'
+}
 
 function MyEvents() {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -69,8 +77,7 @@ function MyEvents() {
                     <div>
                       <strong>{title}</strong>
                       <span>
-                        {new Date(start).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone })} ·{' '}
-                        {isAuthor ? 'Created' : 'Responded'}
+                        {firstDate(start, timeZone)} · {isAuthor ? 'Created' : 'Responded'}
                       </span>
                     </div>
                     <Icon name="right" />
@@ -86,42 +93,11 @@ function MyEvents() {
   )
 }
 
-type InstallPrompt = Event & { prompt: () => Promise<{ outcome: 'accepted' | 'dismissed' }> }
-
 function Install() {
-  const prompt = useRef<InstallPrompt | null>(null)
   const help = useRef<HTMLDialogElement>(null)
-  const [installed, setInstalled] = useState(false)
-
-  useEffect(() => {
-    function capture(event: Event) {
-      event.preventDefault()
-      prompt.current = event as InstallPrompt
-    }
-    function done() {
-      setInstalled(true)
-    }
-    window.addEventListener('beforeinstallprompt', capture)
-    window.addEventListener('appinstalled', done)
-    return () => {
-      window.removeEventListener('beforeinstallprompt', capture)
-      window.removeEventListener('appinstalled', done)
-    }
-  }, [])
-
+  const { installed, show } = useContext(InstallContext)!
   async function install() {
-    const offer = prompt.current
-    prompt.current = null
-    if (offer) {
-      try {
-        const { outcome } = await offer.prompt()
-        if (outcome === 'accepted') setInstalled(true)
-        return
-      } catch {
-        // The browser can revoke the offer. Keep the manual instructions available.
-      }
-    }
-    help.current?.showModal()
+    if (!(await show())) help.current?.showModal()
   }
 
   if (installed) return null
