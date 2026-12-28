@@ -6,7 +6,9 @@ const zones = timeZoneOptions('America/New_York', 'America/Detroit', [
   'America/New_York',
   'America/Detroit',
   'America/Los_Angeles',
+  'America/Lima',
   'Europe/London',
+  'Europe/Oslo',
   'Europe/Paris',
   'Asia/Kolkata',
 ])
@@ -31,6 +33,11 @@ describe('searchable time zones', () => {
     expect(matches).toContain('America/New_York')
     expect(matches).toContain('America/Detroit')
     expect(matches.length).toBeGreaterThan(1)
+  })
+
+  it.each(['Lima', 'Oslo'])('finds short city names such as %s', (query) => {
+    const city = query === 'Lima' ? 'America/Lima' : 'Europe/Oslo'
+    expect(search(query).map(({ id }) => id)).toContain(city)
   })
 
   it('reports no match without selecting a timezone', () => {

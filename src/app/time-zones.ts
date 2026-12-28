@@ -95,7 +95,9 @@ export function filterTimeZones(options: Value, query: string): TimeZoneOption[]
   const zones = options as TimeZoneOption[]
   if (!normalized) return zones.filter((zone) => zone.popular)
   if (/^[a-z]{2,5}$/i.test(query.trim())) {
-    return zones.filter((zone) => zone.abbreviations.includes(normalized))
+    return zones.filter(
+      (zone) => zone.abbreviations.includes(normalized) || zone.searchTerms.includes(normalized),
+    )
   }
   return zones.filter((zone) => zone.searchTerms.includes(normalized))
 }
