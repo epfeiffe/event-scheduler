@@ -30,6 +30,12 @@ const button = (name: string) => screen.getByRole('button', { name })
 const click = (name: string) => fireEvent.click(button(name))
 const set = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const chooseZone = (query: string, option: RegExp) => {
+  const input = screen.getByLabelText('Event time zone')
+  fireEvent.click(input)
+  fireEvent.change(input, { target: { value: query } })
+  fireEvent.click(screen.getByRole('option', { name: option }))
+}
 const body = (n: number) => JSON.parse(fetcher.mock.calls[n][1].body)
 beforeEach(async () => {
   await clear()
@@ -68,7 +74,7 @@ it('validates a draft, supports disjoint dates across months and routes to only 
   expect(screen.getByRole('alert').textContent).toContain('later')
   expect(fetcher).not.toHaveBeenCalled()
   set('End time', '21:00')
-  set('Event time zone', event.timeZone)
+  chooseZone('New York', /New York/)
   click('Create event')
   await waitFor(() => expect(push).toHaveBeenCalledWith('/e/' + id))
   expect(fetcher.mock.calls[0][0]).toBe('/api/events')
@@ -110,7 +116,7 @@ it('retains the latest saved response through cancel and a zone-only edit with t
   expect(button('Tue, Jan 5, 5 PM to 5:30 PM').getAttribute('aria-pressed')).toBe('true')
   click('Edit event')
   fireEvent.click(screen.getByLabelText('Change dates or hours'))
-  set('Event time zone', 'America/Los_Angeles')
+  chooseZone('Los Angeles', /Los Angeles/)
   click('Save changes')
   await screen.findByText('Dinner')
   expect(body(2)).not.toHaveProperty('schedule')
@@ -150,7 +156,7 @@ it('lets the author cancel, change the zone without rebuilding windows, or expli
   click('Edit event')
   click('Cancel')
   click('Edit event')
-  set('Event time zone', 'America/Los_Angeles')
+  chooseZone('Los Angeles', /Los Angeles/)
   click('Save changes')
   await screen.findByText('Dinner')
   expect(body(1)).toEqual({ title: 'Dinner', timeZone: 'America/Los_Angeles', revision: 1 })
@@ -162,6 +168,22 @@ it('lets the author cancel, change the zone without rebuilding windows, or expli
   expect((await screen.findByRole('alert')).textContent).toBe('Schedule changed.')
   expect(body(2).schedule).toEqual({ dates: ['2027-01-05'], start: '14:00', end: '19:30' })
   expect(fetcher.mock.calls[0][1].headers).toEqual(fetcher.mock.calls[2][1].headers)
+})
+
+it('keeps ambiguous abbreviation results visible until the user chooses a zone', async () => {
+  mount(<Home />)
+  const input = screen.getByLabelText('Event time zone') as HTMLInputElement
+  fireEvent.click(input)
+  fireEvent.change(input, { target: { value: 'EST' } })
+  const choices = screen.getAllByRole('option')
+  expect(choices.some((choice) => choice.textContent?.includes('New York'))).toBe(true)
+  expect(choices.some((choice) => choice.textContent?.includes('Detroit'))).toBe(true)
+  expect(input.value).not.toContain('New York')
+  fireEvent.change(input, { target: { value: 'EDT' } })
+  expect(screen.getAllByRole('option').some((choice) => choice.textContent?.includes('New York'))).toBe(true)
+  fireEvent.change(input, { target: { value: 'America/New_York' } })
+  fireEvent.click(screen.getByRole('option', { name: /New York/ }))
+  await waitFor(() => expect(screen.getByText(/New York · Eastern Time/)).toBeTruthy())
 })
 
 it('retries an unavailable event and handles an offline connection or non-JSON error', async () => {

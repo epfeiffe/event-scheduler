@@ -48,6 +48,10 @@
 .change label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .change p { font-size: 14px; margin-top: 6px; }
 
+.zone { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.zoneHint { color: var(--muted); font-size: 12px; font-weight: 400; }
+.zone [role=combobox] { min-height: 46px; }
+
 .picker { min-width: 0; }
 .between, .count, .overview, .links, .monthControls {
   display: flex;
