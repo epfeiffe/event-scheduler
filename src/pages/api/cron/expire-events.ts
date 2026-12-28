@@ -19,10 +19,19 @@ const expireEvents: NextApiHandler = async (req, res) => {
   }
 
   try {
-    // Bound each invocation. Foreign keys cascade the deletion to windows and responses.
+    const expiresAtMs = { lte: BigInt(Date.now()) }
+    const candidates = await prisma.scheduledEvent.findMany({
+      where: { expiresAtMs },
+      select: { id: true },
+      orderBy: { expiresAtMs: 'asc' },
+      take: 500,
+    })
+    if (!candidates.length) return res.status(200).json({ deleted: 0 })
+
+    // Recheck the cutoff on the actual DELETE after any concurrent edit releases its lock.
+    // A Prisma deleteMany limit would put the cutoff only inside the ID subquery.
     const { count } = await prisma.scheduledEvent.deleteMany({
-      where: { expiresAtMs: { lte: BigInt(Date.now()) } },
-      limit: 500,
+      where: { expiresAtMs, id: { in: candidates.map(({ id }) => id) } },
     })
     return res.status(200).json({ deleted: count })
   } catch {

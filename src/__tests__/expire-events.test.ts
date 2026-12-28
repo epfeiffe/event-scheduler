@@ -3,7 +3,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import expireEvents from '@/pages/api/cron/expire-events'
 
-const db = vi.hoisted(() => ({ scheduledEvent: { deleteMany: vi.fn() } }))
+const db = vi.hoisted(() => ({ scheduledEvent: { findMany: vi.fn(), deleteMany: vi.fn() } }))
 vi.mock('@/lib/prisma', () => ({ default: db }))
 
 async function request(authorization?: string, method = 'GET') {
@@ -14,10 +14,12 @@ async function request(authorization?: string, method = 'GET') {
   return res
 }
 
+const find = db.scheduledEvent.findMany
 const remove = db.scheduledEvent.deleteMany
 beforeEach(() => {
   vi.stubEnv('VERCEL_ENV', 'production')
   vi.stubEnv('CRON_SECRET', 'test-secret')
+  find.mockReset().mockResolvedValue([{ id: 'old' }])
   remove.mockReset()
 })
 afterEach(() => {
@@ -49,19 +51,30 @@ it.each([undefined, 'test-secret', 'Bearer test-secreT'])('rejects invalid crede
   expect(remove).not.toHaveBeenCalled()
 })
 
-it('limits the batch, includes the instant of expiration and accepts empty retries', async () => {
+it('bounds the batch and rechecks expiry when an author extended a candidate', async () => {
   vi.useFakeTimers()
-  remove.mockResolvedValueOnce({ count: 500 }).mockResolvedValueOnce({ count: 0 })
-  for (const deleted of [500, 0]) {
-    const res = await request('Bearer test-secret')
-    expect(remove).toHaveBeenLastCalledWith({
-      where: { expiresAtMs: { lte: BigInt(Date.now()) } },
-      limit: 500,
-    })
-    expect(res.status).toHaveBeenCalledWith(200)
-    expect(res.json).toHaveBeenCalledWith({ deleted })
-  }
-  expect(remove).toHaveBeenCalledTimes(2)
+  const expiresAtMs = { lte: BigInt(Date.now()) }
+  find.mockResolvedValueOnce([{ id: 'old' }, { id: 'extended' }])
+  remove.mockResolvedValueOnce({ count: 1 })
+  const res = await request('Bearer test-secret')
+  expect(find).toHaveBeenCalledWith({
+    where: { expiresAtMs },
+    select: { id: true },
+    orderBy: { expiresAtMs: 'asc' },
+    take: 500,
+  })
+  expect(remove).toHaveBeenCalledWith({
+    where: { expiresAtMs, id: { in: ['old', 'extended'] } },
+  })
+  expect(res.status).toHaveBeenCalledWith(200)
+  expect(res.json).toHaveBeenCalledWith({ deleted: 1 })
+})
+
+it('accepts empty retries without a write', async () => {
+  find.mockResolvedValueOnce([])
+  const res = await request('Bearer test-secret')
+  expect(remove).not.toHaveBeenCalled()
+  expect(res.json).toHaveBeenCalledWith({ deleted: 0 })
 })
 
 it('returns a failure without exposing storage errors', async () => {
