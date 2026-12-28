@@ -1,5 +1,11 @@
 # Event Scheduler
 
+## Iterative PR review
+
+In Codex, ask `Use $scheduler-review to implement [ordered tasks], post a GitHub thread per finding, and leave the drafts for me.` The coding agent works through the queue with a fresh reviewer each round. Only the maintainer approves the result and merges.
+
+Say `Pause the review loop` or `Resume the review loop`. After an interruption, resume in this repository on the same machine. The [skill](.agents/skills/scheduler-review/SKILL.md) defines the workflow. Its queue, round limit (four by default) and progress stay local in `$(git rev-parse --git-common-dir)/scheduler-review.json`. Change the queue or limit while paused. There is no recurring schedule. The final check uses Node 24+, authenticated `gh` and local Git history.
+
 ## Local quality checks
 
 CI uses Node.js 24. Run the same checks without starting PostgreSQL. The install step generates Prisma Client and the API tests mock the database client.
@@ -11,7 +17,7 @@ npm run typecheck
 npm run coverage
 ```
 
-Vitest requires 95% line coverage across application code in `src/`, including files that tests never import. GitHub Actions also requires 90% coverage of executable lines added or modified since the PR branched from its target. PRs without changed executable lines still run the full suite.
+Vitest requires 95% line coverage across application code in `src/` and the PR review gate, including files that tests never import. GitHub Actions also requires 90% coverage of executable lines added or modified since the PR branched from its target. PRs without changed executable lines still run the full suite.
 
 To reproduce the diff check locally after running coverage, use [pipx](https://pipx.pypa.io/) with Python 3.11 or newer. Substitute the parent branch for `origin/main` on a stacked PR.
 

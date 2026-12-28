@@ -11,7 +11,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       experimentalAstAwareRemapping: true,
-      include: ['src/**/*.{js,jsx,ts,tsx,mjs,mts,cjs,cts}'],
+      include: ['src/**/*.{js,jsx,ts,tsx,mjs,mts,cjs,cts}', 'scripts/review-gate.mjs'],
       exclude: [
         'src/generated/**',
         '**/{__tests__,__mocks__}/**',
