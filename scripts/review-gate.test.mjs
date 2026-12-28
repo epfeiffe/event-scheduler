@@ -7,14 +7,14 @@ const [number, baseRefName, baseRefOid, headRefName, headRefOid] = args
 const viewer = { login: 'author' }
 const quality = {
   name: 'Lint, types and unit coverage',
-  checkSuite: { app: { slug: 'github-actions' }, workflowRun: { workflow: { name: 'Quality' } } },
+  checkSuite: { app: { slug: 'github-actions' }, workflowRun: { databaseId: 101 } },
   status: 'COMPLETED',
   conclusion: 'SUCCESS',
 }
 const vercel = { context: 'Vercel', state: 'SUCCESS' }
 const page = (nodes) => ({ pageInfo: { hasNextPage: false }, nodes })
 
-let pr, checks, run
+let pr, checks, run, workflow
 beforeEach(() => {
   checks = { state: 'SUCCESS', contexts: page([quality, vercel]) }
   pr = {
@@ -30,7 +30,23 @@ beforeEach(() => {
     reviewThreads: page([{ isResolved: true }]),
     commits: { nodes: [{ commit: { oid: headRefOid, statusCheckRollup: checks } }] },
   }
-  run = vi.fn(() => JSON.stringify({ data: { viewer, repository: { pullRequest: pr } } }))
+  workflow = {
+    id: 101,
+    run_number: 2,
+    conclusion: 'success',
+    pull_requests: [
+      {
+        number: Number(number),
+        base: { ref: baseRefName, sha: baseRefOid },
+        head: { ref: headRefName, sha: headRefOid },
+      },
+    ],
+  }
+  run = vi.fn((command, params) => {
+    if (command === 'git') return
+    if (params[1] === 'graphql') return JSON.stringify({ data: { viewer, repository: { pullRequest: pr } } })
+    return JSON.stringify({ workflow_runs: [{ ...workflow, id: 100, run_number: 1 }, workflow] })
+  })
 })
 
 it('verifies the exact draft and ancestry for a clean review', () => {
@@ -41,7 +57,7 @@ it('verifies the exact draft and ancestry for a clean review', () => {
     ['api', 'graphql', '-F', `number=${number}`, '-f', expect.stringContaining('event-scheduler')],
     { encoding: 'utf8' },
   )
-  expect(run).toHaveBeenNthCalledWith(2, 'git', ['merge-base', '--is-ancestor', baseRefOid, headRefOid])
+  expect(run).toHaveBeenNthCalledWith(3, 'git', ['merge-base', '--is-ancestor', baseRefOid, headRefOid])
 })
 
 it.each([[], ['--help', ...args.slice(1)], [...args.slice(0, 4), 'HEAD']].map((input) => [input]))(
@@ -79,7 +95,6 @@ it.each([
   { contexts: { pageInfo: { hasNextPage: true }, nodes: [quality, vercel] } },
   { contexts: page([quality]) },
   { contexts: page([vercel]) },
-  { contexts: page([quality, quality, vercel]) },
   { contexts: page([{ ...quality, checkSuite: null }, vercel]) },
   { contexts: page([{ ...quality, conclusion: 'SKIPPED' }, vercel]) },
   { contexts: page([quality, { ...vercel, state: 'PENDING' }]) },
@@ -88,10 +103,29 @@ it.each([
   expect(checkDraft(args, run)).toBeTruthy()
 })
 
+it('selects the latest successful run after a same-head edit', () => {
+  const earlier = { ...quality, checkSuite: { ...quality.checkSuite, workflowRun: { databaseId: 100 } } }
+  checks.contexts = page([earlier, quality, vercel])
+  expect(checkDraft(args, run)).toBeNull()
+  workflow.conclusion = null
+  expect(checkDraft(args, run)).toBeTruthy()
+})
+
+it('rejects a green job from a different PR or stale target', () => {
+  const ref = workflow.pull_requests[0]
+  ref.base.sha = 'old'
+  expect(checkDraft(args, run)).toBeTruthy()
+  ref.base.sha = baseRefOid
+  ref.number++
+  expect(checkDraft(args, run)).toBeTruthy()
+})
+
 it('stops on API errors and a parent outside the reviewed history', () => {
   run.mockReturnValueOnce('{"errors":[{"message":"invalid query"}]}')
   expect(checkDraft(args, run)).toBeTruthy()
-  run.mockImplementationOnce(run.getMockImplementation()).mockImplementationOnce(() => {
+  const original = run.getMockImplementation()
+  run.mockImplementation((command, params) => {
+    if (command !== 'git') return original(command, params)
     throw new Error('not an ancestor')
   })
   expect(() => checkDraft(args, run)).toThrow('not an ancestor')

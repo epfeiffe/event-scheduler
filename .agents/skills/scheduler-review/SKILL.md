@@ -9,7 +9,11 @@ Act as the coding agent and coordinate a fresh independent reviewer for each rou
 
 ## Local checkpoint
 
-Keep the run in `$(git rev-parse --path-format=absolute --git-common-dir)/scheduler-review.json`, shared by local worktrees. Use an atomic file replacement. Keep secrets, conversation text and personal data out. Only one coordinator may run at a time. Do not start a second worker on resume.
+Set `common=$(git rev-parse --path-format=absolute --git-common-dir)`. Store progress in `$common/scheduler-review.json` using atomic replacement. Keep secrets, conversation text and personal data out.
+
+Before starting or resuming, claim the shared run with `mkdir "$common/scheduler-review.lock"` and write a fresh session UUID to `owner` inside that directory. If mkdir fails, stop. Never take over based on age or JSON status. After a hard interruption, verify that the prior session stopped (or obtain the maintainer's confirmation), move its abandoned lock aside and retry the exclusive claim. Reread the checkpoint after claiming it.
+
+Check that the owner still matches before writing. Only that owner may release the lock. Save the checkpoint, remove its owner file and use `rmdir` on pause, blockage or completion. A separate session can request a pause by touching `$common/scheduler-review.pause` without acquiring the lock. Check this flag at the boundaries below and clear it only after acknowledging a pause.
 
 ```json
 {

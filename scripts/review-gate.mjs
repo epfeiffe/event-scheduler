@@ -18,7 +18,7 @@ const query = `query($number: Int!) {
               contexts(first: 100) {
                 pageInfo { hasNextPage }
                 nodes {
-                  ... on CheckRun { name conclusion status checkSuite { app { slug } workflowRun { workflow { name } } } }
+                  ... on CheckRun { name conclusion status checkSuite { app { slug } workflowRun { databaseId } } }
                   ... on StatusContext { context state }
                 }
               }
@@ -83,20 +83,35 @@ export function checkDraft(args, run = execFileSync) {
     return 'Checks pending, failing or incomplete'
   }
   const contexts = checks.contexts.nodes
-  const quality = contexts.filter(
+  // Editing a PR reruns Quality without changing HEAD. Check the newest run for
+  // this draft, including the parent it actually tested, before trusting its job.
+  const endpoint = `repos/epfeiffe/event-scheduler/actions/workflows/quality.yml/runs?event=pull_request&head_sha=${headOid}`
+  const { workflow_runs: runs } = JSON.parse(run('gh', ['api', endpoint], { encoding: 'utf8' }))
+  const matches = (ref) => ref.number === Number(number)
+  const latest = runs
+    .filter((job) => job.pull_requests.some(matches))
+    .sort((a, b) => b.run_number - a.run_number)[0]
+  const refs = latest?.pull_requests.find(matches)
+  if (
+    !refs ||
+    refs.base.ref !== base ||
+    refs.base.sha !== baseOid ||
+    refs.head.ref !== head ||
+    refs.head.sha !== headOid ||
+    latest.conclusion !== 'success'
+  ) {
+    return 'Waiting for Quality on the reviewed PR and target'
+  }
+  const quality = contexts.some(
     (check) =>
       check.name === 'Lint, types and unit coverage' &&
       check.checkSuite?.app?.slug === 'github-actions' &&
-      check.checkSuite.workflowRun?.workflow?.name === 'Quality',
+      check.checkSuite.workflowRun?.databaseId === latest.id &&
+      check.status === 'COMPLETED' &&
+      check.conclusion === 'SUCCESS',
   )
-  const preview = contexts.filter((check) => check.context === 'Vercel')
-  if (
-    quality.length !== 1 ||
-    quality[0].status !== 'COMPLETED' ||
-    quality[0].conclusion !== 'SUCCESS' ||
-    preview.length !== 1 ||
-    preview[0].state !== 'SUCCESS'
-  ) {
+  const preview = contexts.find((check) => check.context === 'Vercel')
+  if (!quality || preview?.state !== 'SUCCESS') {
     return 'Expected successful Quality and Vercel checks'
   }
   // An old green check on the same head cannot cover a newly advanced parent.
