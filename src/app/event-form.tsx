@@ -1,9 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button } from 'baseui/button'
+import { Select } from 'baseui/select'
 import { eventRequest, type SharedEvent } from './event-client'
 import { dateKey } from './event-dates'
 import EventCalendar from './event-calendar'
 import Icon from './ui-icon'
+import { filterTimeZones, selectedTimeZone, timeZoneOptions } from './time-zones'
 import styles from './event.module.css'
 
 const times = Array.from({ length: 49 }, (_, i) => {
@@ -24,7 +26,9 @@ type Props = {
 export default function EventForm({ existing, onSaved, onCancel }: Props) {
   const [title, setTitle] = useState(existing?.title ?? '')
   const [zone, setZone] = useState(existing?.timeZone ?? '')
-  const [zones, setZones] = useState<string[]>([])
+  const [localZone, setLocalZone] = useState('')
+  const zones = useMemo(() => timeZoneOptions(zone, localZone), [zone, localZone])
+  const selectedZone = useMemo(() => selectedTimeZone(zones, zone), [zones, zone])
   const initial = existing?.editSchedule
   const [dates, setDates] = useState(initial?.dates ?? [])
   const [start, setStart] = useState(initial?.start ?? '09:00')
@@ -36,7 +40,7 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
   useEffect(() => {
     const local = Intl.DateTimeFormat().resolvedOptions().timeZone
     const current = existing?.timeZone ?? local
-    setZones([...new Set([current, local, 'UTC', ...Intl.supportedValuesOf('timeZone')])])
+    setLocalZone(local)
     setZone(current)
   }, [existing])
 
@@ -135,16 +139,30 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
               </label>
             </div>
           )}
-          <label className={styles.zone}>
-            Event time zone
-            <select value={zone} onChange={(e) => setZone(e.target.value)}>
-              {zones.map((z) => (
-                <option key={z} value={z}>
-                  {z.replaceAll('_', ' ')}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className={styles.zone}>
+            <label id="event-time-zone-label" htmlFor="event-time-zone">
+              Event time zone
+            </label>
+            <Select
+              id="event-time-zone"
+              aria-labelledby="event-time-zone-label"
+              type="search"
+              searchable
+              clearable={false}
+              maxDropdownHeight="320px"
+              options={zones}
+              value={selectedZone}
+              valueKey="id"
+              labelKey="label"
+              placeholder="Search city, time zone, or abbreviation"
+              noResultsMsg="No matching time zones"
+              filterOptions={filterTimeZones}
+              onChange={({ value }) => {
+                if (value[0]?.id) setZone(String(value[0].id))
+              }}
+            />
+            <span className={styles.zoneHint}>Search by city, time zone name, or abbreviation.</span>
+          </div>
           <div className={styles.submit}>
             {error && <p role="alert">{error}</p>}
             <Button
