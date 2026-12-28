@@ -6,6 +6,8 @@ import { BaseProvider, createLightTheme } from 'baseui'
 import { Provider as StyletronProvider } from 'styletron-react'
 import { Client, Server } from 'styletron-engine-monolithic'
 
+import { InstallProvider } from './install-provider'
+
 const theme = createLightTheme({
   primaryFontFamily: 'var(--font)',
   primaryA: '#172d4b',
@@ -41,7 +43,9 @@ export default function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <StyletronProvider value={engine}>
-      <BaseProvider theme={theme}>{children}</BaseProvider>
+      <BaseProvider theme={theme}>
+        <InstallProvider>{children}</InstallProvider>
+      </BaseProvider>
     </StyletronProvider>
   )
 }

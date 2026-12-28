@@ -2,13 +2,14 @@
 import { createHash } from 'node:crypto'
 import type { NextApiHandler, NextApiRequest, NextApiResponse } from 'next'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import mine from '@/pages/api/my-events'
 import create from '@/pages/api/events'
 import details from '@/pages/api/events/[id]'
 import respond from '@/pages/api/events/[id]/response'
 import type { EventDetails } from '@/lib/events'
 
 const db = vi.hoisted(() => ({
-  scheduledEvent: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+  scheduledEvent: { findMany: vi.fn(), create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
   eventResponse: { upsert: vi.fn(), findMany: vi.fn() },
   $transaction: vi.fn(),
 }))
@@ -261,5 +262,47 @@ describe('Invalid requests and storage failures', () => {
     const result = await request(create, 'POST', input, { device: guest })
     expect(result.status).toBe(500)
     expect(result.data.error).not.toContain('Private')
+  })
+})
+
+describe('My events', () => {
+  const headers = { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }
+  it('lists only unexpired events created or answered by the recognized device, even with a new header', async () => {
+    db.scheduledEvent.findMany.mockResolvedValue([event, { ...event, id: 'joined', authorHash: hash(guest) }])
+    const result = await request(mine, 'GET', undefined, { cookie: author, device: guest, headers })
+    expect(db.scheduledEvent.findMany).toHaveBeenCalledWith({
+      where: {
+        expiresAtMs: { gt: BigInt(Date.now()) },
+        OR: [{ authorHash: hash(author) }, { responses: { some: { ownerHash: hash(author) } } }],
+      },
+      orderBy: [{ expiresAtMs: 'desc' }, { id: 'desc' }],
+      take: 20,
+      select: {
+        id: true,
+        title: true,
+        timeZone: true,
+        authorHash: true,
+        windows: { orderBy: { startMs: 'asc' }, take: 1, select: { startMs: true } },
+      },
+    })
+    expect(result.data).toEqual([
+      { id, title, timeZone, start: first, isAuthor: true },
+      { id: 'joined', title, timeZone, start: first, isAuthor: false },
+    ])
+    expect(result.header).toHaveBeenCalledWith('Cache-Control', 'private, no-store')
+  })
+
+  it('refuses a missing credential, ordinary navigation and cross-site requests before any query', async () => {
+    expect((await request(mine, 'GET', undefined, { headers })).status).toBe(401)
+    expect((await request(mine, 'GET', undefined, { cookie: author })).status).toBe(403)
+    expect(
+      (
+        await request(mine, 'GET', undefined, {
+          cookie: author,
+          headers: { ...headers, 'sec-fetch-site': 'cross-site' },
+        })
+      ).status,
+    ).toBe(403)
+    expect(db.scheduledEvent.findMany).not.toHaveBeenCalled()
   })
 })

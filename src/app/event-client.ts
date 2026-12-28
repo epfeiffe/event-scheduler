@@ -1,4 +1,5 @@
 import { update } from 'idb-keyval'
+import type { MyEvent } from '@/pages/api/my-events'
 import type { publicEvent } from '@/lib/events'
 import type { createInput, editInput, responseInput } from '@/lib/schedule'
 import type { z } from 'zod'
@@ -36,9 +37,17 @@ export async function eventRequest(
   method: 'GET' | 'POST' | 'PATCH' | 'PUT',
   data?: EventDraft | EventEdit | Answer,
 ) {
-  const headers = await deviceHeaders()
   const path = id ? '/api/events/' + encodeURIComponent(id) : '/api/events'
-  const response = await fetch(method === 'PUT' ? path + '/response' : path, {
+  return request(method === 'PUT' ? path + '/response' : path, method, data)
+}
+
+export function myEvents(): Promise<MyEvent[]> {
+  return request('/api/my-events', 'GET')
+}
+
+async function request(path: string, method: string, data?: EventDraft | EventEdit | Answer) {
+  const headers = await deviceHeaders()
+  const response = await fetch(path, {
     method,
     headers: { ...headers, 'Content-Type': 'application/json' },
     mode: 'same-origin',
@@ -49,7 +58,7 @@ export async function eventRequest(
     throw new Error('Could not reach Event Scheduler. Check your connection and try again.')
   })
   const result = await response.json().catch(() => null)
-  if (response.status === 401) throw new Error('Allow site storage in this browser to save changes.')
+  if (response.status === 401) throw new Error('Allow site storage in this browser to use your events.')
   if (response.status === 503) throw new Error('Event storage is unavailable on this deployment.')
   if (!response.ok || !result) throw new Error(result?.error ?? 'Something went wrong. Please try again.')
   return result

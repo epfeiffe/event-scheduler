@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button } from 'baseui/button'
 import { eventPath, eventRequest, type SharedEvent } from './event-client'
+import { displayZone } from './event-dates'
 import { eventPages, overlap } from './event-pages'
 import AvailabilityGrid from './availability-grid'
 import EventHeader from './event-header'
@@ -76,7 +77,8 @@ export default function EventResponses({ event, edit, onSaved }: Props) {
   const [selected, setSelected] = useState(() => new Set(mine?.slots))
   const [group, setGroup] = useState(false)
   const [highlight, setHighlight] = useState('')
-  const [zone, setZone] = useState(event.timeZone)
+  const eventZone = useMemo(() => displayZone(event.timeZone), [event.timeZone])
+  const [zone, setZone] = useState(eventZone)
   const [index, setIndex] = useState(0)
   const [inspected, setInspected] = useState<number>()
   const [error, setError] = useState('')
@@ -163,8 +165,8 @@ export default function EventResponses({ event, edit, onSaved }: Props) {
         </div>
         <div className={grid.zone}>
           <Icon name="globe" size={16} />
-          {event.timeZone === local ? (
-            event.timeZone.replaceAll('_', ' ')
+          {eventZone === local ? (
+            eventZone.replaceAll('_', ' ')
           ) : (
             <select
               aria-label="Display time zone"
@@ -174,7 +176,11 @@ export default function EventResponses({ event, edit, onSaved }: Props) {
                 navigate(0)
               }}
             >
-              <option value={event.timeZone}>{event.timeZone.replaceAll('_', ' ')} (event)</option>
+              <option value={eventZone}>
+                {eventZone === event.timeZone
+                  ? eventZone.replaceAll('_', ' ') + ' (event)'
+                  : 'UTC (fallback)'}
+              </option>
               <option value={local}>{local.replaceAll('_', ' ')} (you)</option>
             </select>
           )}

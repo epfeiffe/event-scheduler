@@ -1,6 +1,17 @@
+// A phone's time-zone database may predate a zone recognized by the server.
+// Fall back only for display. Keep the original zone and slot instants for saves.
+export function displayZone(zone: string) {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone })
+    return zone
+  } catch {
+    return 'UTC'
+  }
+}
+
 export function dateKey(time: number, timeZone: string) {
   return new Intl.DateTimeFormat('sv-SE', {
-    timeZone,
+    timeZone: displayZone(timeZone),
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

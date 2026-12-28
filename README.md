@@ -46,6 +46,10 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 Create a group event at `/` and share its public `/e/{id}` link. Use the original browser to edit settings. The separate `/availability` editor still shares plain text and keeps selections only until reload.
 
+Open **My events** from the home page to revisit events you created or answered in this browser. This loads up to 20 unexpired events with the latest ending dates. Browsing a shared link alone does not add it. The list is private to the current browser identity. Anyone using the same browser profile can access it.
+
+Use **Install app** (the download icon on phones) for a native installation prompt where available or instructions for your browser. The app still needs a connection. Shared links work without installing. If the installed app has separate site storage, use the original browser for edit access.
+
 On an event page, enter your name, mark half-hour slots and choose **Save availability**. An empty selection means unavailable throughout. Open **Group** to inspect the number of people available for each slot, select a slot for names, or filter by one participant. The heatmap uses saved responses. Reload to see new responses from others. Switching the display time zone only changes the view.
 
 - `POST /api/events` creates an event. Send a JSON body like the one below with a private, randomly generated UUID v4 in the `X-Scheduler-Device` header. The response contains the public event ID and sets a secure HTTP-only cookie. The browser keeps the private UUID in IndexedDB. Never put it in a URL.
@@ -63,6 +67,7 @@ On an event page, enter your name, mark half-hour slots and choose **Save availa
 ```
 
 - `GET /api/events/{id}` returns the event, its revision, half-open windows, and all names and selections. Times are Unix milliseconds. A cookie or device header identifies the author's `isAuthor` flag and the participant's `mine` flag. Anyone with the event ID can read the public data.
+- `GET /api/my-events` requires a same-origin JSON request and a device credential. Returns IDs, titles, time zones, first start instants and author flags. This endpoint omits responses and ownership hashes.
 - `PUT /api/events/{id}/response` accepts `{ "name": "Sam", "revision": 1, "slots": [] }`. Include only selected 30-minute start instants. An empty array clears availability. Each device owns one response per event and different participants can share a name.
 - `PATCH /api/events/{id}` requires the author's credential and current `revision`. Send only the fields that changed. A time zone edit without a new `schedule` preserves all instants. Sending a full replacement schedule interprets those dates and hours in the resulting zone and removes out-of-range selections. Reload after a `409` before retrying.
 
