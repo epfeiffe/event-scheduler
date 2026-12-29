@@ -186,6 +186,48 @@ it('keeps ambiguous abbreviation results visible until the user chooses a zone',
   await waitFor(() => expect(screen.getByText(/New York · Eastern Time/)).toBeTruthy())
 })
 
+it('confirms replacing individual dates with a continuous range and submits each date in it', async () => {
+  fetcher.mockResolvedValueOnce(response(event, 201))
+  mount(<Home />)
+  set('Event title', 'Range meeting')
+  click('Next month')
+  click('Tuesday, January 5, 2027')
+  click('Thursday, January 7, 2027')
+
+  fireEvent.click(screen.getByLabelText('Pick a continuous range'))
+  expect(screen.getByRole('alertdialog')).toBeTruthy()
+  click('Keep current dates')
+  expect((screen.getByLabelText('Pick individual dates') as HTMLInputElement).checked).toBe(true)
+  expect(button('Tuesday, January 5, 2027').getAttribute('aria-pressed')).toBe('true')
+
+  fireEvent.click(screen.getByLabelText('Pick a continuous range'))
+  click('Switch date mode')
+  expect((screen.getByLabelText('Pick a continuous range') as HTMLInputElement).checked).toBe(true)
+  set('Start date', '2027-01-01')
+  set('End date', '2027-01-31')
+  set('Start date', '2027-02-02')
+  expect((screen.getByLabelText('End date') as HTMLInputElement).value).toBe('')
+  set('End date', '2027-02-04')
+  fireEvent.click(screen.getByLabelText('Pick individual dates'))
+  expect(screen.getByRole('alertdialog')).toBeTruthy()
+  click('Keep current dates')
+  expect((screen.getByLabelText('Pick a continuous range') as HTMLInputElement).checked).toBe(true)
+  click('Create event')
+
+  await waitFor(() => expect(push).toHaveBeenCalledWith('/e/' + id))
+  expect(body(0).schedule.dates).toEqual(['2027-02-02', '2027-02-03', '2027-02-04'])
+})
+
+it('requires both endpoints before saving a continuous date range', () => {
+  mount(<Home />)
+  set('Event title', 'Range meeting')
+  fireEvent.click(screen.getByLabelText('Pick a continuous range'))
+  set('Start date', '2027-01-05')
+  click('Create event')
+  expect(screen.getByRole('alert').textContent).toContain('start and end date')
+  expect(fetcher).not.toHaveBeenCalled()
+})
+
 it('retries an unavailable event and handles an offline connection or non-JSON error', async () => {
   fetcher
     .mockResolvedValueOnce(response({}, 503))
