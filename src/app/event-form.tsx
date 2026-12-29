@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button } from 'baseui/button'
+import { Modal, ModalBody, ModalFooter, ModalHeader } from 'baseui/modal'
 import { Select } from 'baseui/select'
 import { eventRequest, type SharedEvent } from './event-client'
-import { dateKey } from './event-dates'
+import { addDays, dateKey, datesBetween } from './event-dates'
 import EventCalendar from './event-calendar'
 import Icon from './ui-icon'
 import { filterTimeZones, selectedTimeZone, timeZoneOptions } from './time-zones'
@@ -33,9 +34,23 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
   const [dates, setDates] = useState(initial?.dates ?? [])
   const [start, setStart] = useState(initial?.start ?? '09:00')
   const [end, setEnd] = useState(initial?.end ?? '17:00')
+  const [dateMode, setDateMode] = useState<'individual' | 'range'>('individual')
+  const [rangeStart, setRangeStart] = useState('')
+  const [rangeEnd, setRangeEnd] = useState('')
+  const [pendingMode, setPendingMode] = useState<'individual' | 'range' | null>(null)
   const [replace, setReplace] = useState(!existing)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+
+  function requestDateMode(next: 'individual' | 'range') {
+    if (next === dateMode) return
+    const hasSelection = dateMode === 'individual' ? dates.length > 0 : Boolean(rangeStart || rangeEnd)
+    if (hasSelection) {
+      setPendingMode(next)
+      return
+    }
+    setDateMode(next)
+  }
 
   useEffect(() => {
     const local = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -46,16 +61,20 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    const selectedDates = dateMode === 'range' ? datesBetween(rangeStart, rangeEnd) : dates
     if (!title.trim()) return setError('Enter an event title.')
-    if (replace && !dates.length) return setError('Choose at least one date.')
+    if (replace && dateMode === 'range' && (!rangeStart || !rangeEnd)) {
+      return setError('Choose a start and end date for the range.')
+    }
+    if (replace && !selectedDates.length) return setError('Choose at least one date.')
     if (replace && start >= end) return setError('The end must be later than the start.')
     setSaving(true)
     setError('')
     const details = { title: title.trim(), timeZone: zone }
-    const schedule = { dates, start, end }
+    const schedule = { dates: selectedDates, start, end }
     // Merely opening the date picker must not reinterpret wall times in a new zone.
     const changed =
-      !initial || initial.start !== start || initial.end !== end || initial.dates.join() !== dates.join()
+      !initial || initial.start !== start || initial.end !== end || initial.dates.join() !== selectedDates.join()
     try {
       const saved = existing
         ? await eventRequest(existing.id, 'PATCH', {
@@ -113,7 +132,69 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
             </div>
           )}
           {replace && zone && (
-            <EventCalendar dates={dates} today={dateKey(Date.now(), zone)} onChange={setDates} />
+            <>
+              <fieldset className={styles.dateModes}>
+                <legend>How do you want to choose dates?</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="date-mode"
+                    value="individual"
+                    checked={dateMode === 'individual'}
+                    onChange={() => requestDateMode('individual')}
+                  />
+                  Pick individual dates
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="date-mode"
+                    value="range"
+                    checked={dateMode === 'range'}
+                    onChange={() => requestDateMode('range')}
+                  />
+                  Pick a continuous range
+                </label>
+              </fieldset>
+              {dateMode === 'individual' ? (
+                <EventCalendar dates={dates} today={dateKey(Date.now(), zone)} onChange={setDates} />
+              ) : (
+                <div className={styles.dateRange}>
+                  <p>Choose a start date and an end date, up to 31 days apart.</p>
+                  <label>
+                    Start date
+                    <input
+                      type="date"
+                      value={rangeStart}
+                      onChange={(event) => {
+                        const next = event.target.value
+                        setRangeStart(next)
+                        if (
+                          rangeEnd &&
+                          (rangeEnd < next || Date.parse(rangeEnd) - Date.parse(next) > 30 * 86_400_000)
+                        ) {
+                          setRangeEnd('')
+                        }
+                      }}
+                    />
+                  </label>
+                  <label>
+                    End date
+                    <input
+                      type="date"
+                      value={rangeEnd}
+                      min={rangeStart || undefined}
+                      max={rangeStart ? addDays(rangeStart, 30) : undefined}
+                      disabled={!rangeStart}
+                      onChange={(event) => setRangeEnd(event.target.value)}
+                    />
+                  </label>
+                  {rangeStart && rangeEnd && (
+                    <p aria-live="polite">{datesBetween(rangeStart, rangeEnd).length} dates selected</p>
+                  )}
+                </div>
+              )}
+            </>
           )}
           {replace && (
             <div className={styles.hours}>
@@ -183,6 +264,33 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
           </div>
         </fieldset>
       </form>
+      <Modal
+        isOpen={Boolean(pendingMode)}
+        role="alertdialog"
+        onClose={() => setPendingMode(null)}
+        closeable
+      >
+        <ModalHeader>Replace selected dates?</ModalHeader>
+        <ModalBody>
+          Switching date modes clears your current date selection. You can choose new dates after switching.
+        </ModalBody>
+        <ModalFooter>
+          <Button kind="tertiary" onClick={() => setPendingMode(null)}>
+            Keep current dates
+          </Button>
+          <Button
+            onClick={() => {
+              if (pendingMode) setDateMode(pendingMode)
+              setDates([])
+              setRangeStart('')
+              setRangeEnd('')
+              setPendingMode(null)
+            }}
+          >
+            Switch date mode
+          </Button>
+        </ModalFooter>
+      </Modal>
     </main>
   )
 }

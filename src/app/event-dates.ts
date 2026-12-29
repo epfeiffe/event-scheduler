@@ -37,3 +37,16 @@ export function fitsSpan(dates: string[], day: string) {
     Math.abs(Date.parse(dates.at(-1)!) - Date.parse(day)) <= limit
   )
 }
+
+export function addDays(day: string, amount: number) {
+  const date = new Date(`${day}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + amount)
+  return date.toISOString().slice(0, 10)
+}
+
+export function datesBetween(start: string, end: string) {
+  if (!start || !end || start > end || Date.parse(end) - Date.parse(start) > 30 * 86_400_000) return []
+  const dates: string[] = []
+  for (let day = start; day <= end; day = addDays(day, 1)) dates.push(day)
+  return dates
+}
