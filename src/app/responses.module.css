@@ -40,6 +40,33 @@
 .workspace { display: grid; gap: 24px; grid-template-columns: minmax(0,1fr); align-items: start; }
 .workspace section { min-width: 0; }
 .workspace h2 { font-size: 16px; }
+.dayGrid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+.dayGrid button {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 66px;
+  padding: 6px 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  font-size: 13px;
+  text-align: center;
+}
+.dayGrid button span { overflow-wrap: anywhere; }
+.dayGrid button small { color: var(--muted); font-size: 11px; }
+.dayGrid button[aria-pressed=true] { border-color: var(--brand); background: var(--brand); color: white; }
+.dayGrid button[aria-pressed=true] small { color: white; }
+.dayGrid button[data-level] { cursor: pointer; font-weight: 600; }
+.dayGrid button[data-level="0"] { background: #f7faff; }
+.dayGrid button[data-level="1"] { background: #d3e8ff; }
+.dayGrid button[data-level="2"] { background: #93c8ff; }
+.dayGrid button[data-level="3"] { background: #3674c3; color: white; }
+.dayGrid button[data-level="4"] { background: #114eae; color: white; }
+.dayGrid button[data-active=true] { box-shadow: inset 0 0 0 2px #132a4b, inset 0 0 0 4px white; }
+.dayGrid button:focus-visible { outline: 2px solid #f59129; outline-offset: 2px; }
 .hint { font-size: 13px; margin: -6px 4px 12px; }
 .pager { gap: 0; color: var(--muted); font-size: 13px; }
 .pager button { width: 36px; height: 40px; color: var(--brand); }
@@ -122,6 +149,7 @@
   .table[data-transition=true] thead th:first-child { width: 112px; }
   .panel { padding-inline: 32px; }
   .workspace h2 { font-size: 18px; }
+  .dayGrid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
 }
 @media (min-width:900px) {
   .main { padding-bottom: 48px; }
@@ -133,6 +161,7 @@
   .entry { grid-template-columns: 1fr; gap: 12px; }
   .status { font-size: 14px; }
   .summary { margin-bottom: 16px; }
+  .dayGrid { grid-template-columns: repeat(7,minmax(0,1fr)); }
   .table td button { height: 30px; scroll-margin-block: 100px; }
   .reload { text-align: left; }
 }

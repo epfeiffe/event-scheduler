@@ -6,6 +6,7 @@ import AvailabilityGrid from './availability-grid'
 import EventHeader from './event-header'
 import ShareButton from './share-button'
 import Icon from './ui-icon'
+import FullDayResponses from './full-day-responses'
 import styles from './event.module.css'
 import layout from './page.module.css'
 import grid from './responses.module.css'
@@ -69,7 +70,11 @@ type Props = {
   onSaved: (updated: SharedEvent) => void
 }
 
-export default function EventResponses({ event, edit, onSaved }: Props) {
+export default function EventResponses(props: Props) {
+  return props.event.fullDay ? <FullDayResponses {...props} /> : <TimedEventResponses {...props} />
+}
+
+function TimedEventResponses({ event, edit, onSaved }: Props) {
   const people = event.responses
   const mine = people.find((p) => p.mine)
   const [name, setName] = useState(mine?.name ?? '')
@@ -121,7 +126,7 @@ export default function EventResponses({ event, edit, onSaved }: Props) {
     setSaving(true)
     try {
       const { id } = await eventRequest(event.id, 'PUT', answer)
-      const saved = { id, mine: true, name: answer.name, slots: answer.slots }
+      const saved = { id, mine: true, name: answer.name, slots: answer.slots, dates: [] }
       // Reflect only the explicit save. Refresh other responses on the next page load.
       const responses = mine ? people.map((person) => (person.mine ? saved : person)) : [...people, saved]
       onSaved({ ...event, responses })

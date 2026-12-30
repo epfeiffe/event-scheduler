@@ -31,13 +31,15 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
   const zones = useMemo(() => timeZoneOptions(zone, localZone), [zone, localZone])
   const selectedZone = useMemo(() => selectedTimeZone(zones, zone), [zones, zone])
   const initial = existing?.editSchedule
+  const [fullDay, setFullDay] = useState(existing?.fullDay ?? false)
   const [dates, setDates] = useState(initial?.dates ?? [])
-  const [start, setStart] = useState(initial?.start ?? '09:00')
-  const [end, setEnd] = useState(initial?.end ?? '17:00')
+  const [start, setStart] = useState(initial && 'start' in initial ? initial.start : '09:00')
+  const [end, setEnd] = useState(initial && 'end' in initial ? initial.end : '17:00')
   const [dateMode, setDateMode] = useState<'individual' | 'range'>('individual')
   const [rangeStart, setRangeStart] = useState('')
   const [rangeEnd, setRangeEnd] = useState('')
   const [pendingMode, setPendingMode] = useState<'individual' | 'range' | null>(null)
+  const [pendingFullDay, setPendingFullDay] = useState<boolean | null>(null)
   const [replace, setReplace] = useState(!existing)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -50,6 +52,15 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
       return
     }
     setDateMode(next)
+  }
+
+  function requestAvailabilityMode(next: boolean) {
+    if (next === fullDay) return
+    if (existing) {
+      setPendingFullDay(next)
+      return
+    }
+    setFullDay(next)
   }
 
   useEffect(() => {
@@ -67,14 +78,17 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
       return setError('Choose a start and end date for the range.')
     }
     if (replace && !selectedDates.length) return setError('Choose at least one date.')
-    if (replace && start >= end) return setError('The end must be later than the start.')
+    if (replace && !fullDay && start >= end) return setError('The end must be later than the start.')
     setSaving(true)
     setError('')
-    const details = { title: title.trim(), timeZone: zone }
-    const schedule = { dates: selectedDates, start, end }
+    const details = { title: title.trim(), timeZone: zone, fullDay }
+    const schedule = fullDay ? { dates: selectedDates } : { dates: selectedDates, start, end }
     // Merely opening the date picker must not reinterpret wall times in a new zone.
     const changed =
-      !initial || initial.start !== start || initial.end !== end || initial.dates.join() !== selectedDates.join()
+      fullDay !== existing?.fullDay ||
+      !initial ||
+      ('start' in initial && (initial.start !== start || initial.end !== end)) ||
+      initial.dates.join() !== selectedDates.join()
     try {
       const saved = existing
         ? await eventRequest(existing.id, 'PATCH', {
@@ -116,7 +130,7 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
             <div className={styles.change}>
               <label>
                 <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />{' '}
-                Change dates or hours
+                Change dates or availability type
               </label>
               {replace && !initial && (
                 <p>
@@ -126,10 +140,42 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
               )}
               <p>
                 {replace
-                  ? 'Times outside the new schedule will be removed from all responses.'
-                  : 'Changing only the time zone keeps the same moments for everyone.'}
+                  ? fullDay
+                    ? 'Responses for removed dates will be dropped. Changing availability type clears all responses.'
+                    : 'Times outside the new schedule will be removed from responses. Changing availability type clears all responses.'
+                  : fullDay
+                    ? 'Changing only the time zone keeps the same dates as whole days in the new zone.'
+                    : 'Changing only the time zone keeps the same moments for everyone.'}
               </p>
             </div>
+          )}
+          {replace && (
+            <fieldset className={styles.dateModes}>
+              <legend>Availability type</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="availability-type"
+                  value="times"
+                  checked={!fullDay}
+                  onChange={() => requestAvailabilityMode(false)}
+                />
+                Daily time window
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="availability-type"
+                  value="full-day"
+                  checked={fullDay}
+                  onChange={() => requestAvailabilityMode(true)}
+                />
+                Whole day
+              </label>
+              {fullDay && (
+                <p className={styles.modeHint}>Participants choose available or unavailable once for each date.</p>
+              )}
+            </fieldset>
           )}
           {replace && zone && (
             <>
@@ -196,7 +242,7 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
               )}
             </>
           )}
-          {replace && (
+          {replace && !fullDay && (
             <div className={styles.hours}>
               <label>
                 Start time
@@ -288,6 +334,30 @@ export default function EventForm({ existing, onSaved, onCancel }: Props) {
             }}
           >
             Switch date mode
+          </Button>
+        </ModalFooter>
+      </Modal>
+      <Modal
+        isOpen={pendingFullDay !== null}
+        role="alertdialog"
+        onClose={() => setPendingFullDay(null)}
+        closeable
+      >
+        <ModalHeader>Change availability type?</ModalHeader>
+        <ModalBody>
+          Saving this change clears all participant responses. Everyone will need to respond again.
+        </ModalBody>
+        <ModalFooter>
+          <Button kind="tertiary" onClick={() => setPendingFullDay(null)}>
+            Keep current type
+          </Button>
+          <Button
+            onClick={() => {
+              if (pendingFullDay !== null) setFullDay(pendingFullDay)
+              setPendingFullDay(null)
+            }}
+          >
+            Change type
           </Button>
         </ModalFooter>
       </Modal>
