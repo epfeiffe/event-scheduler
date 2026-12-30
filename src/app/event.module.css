@@ -55,6 +55,7 @@
 .dateModes legend { width: 100%; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
 .dateModes label { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; }
 .dateModes input { accent-color: var(--brand); }
+.modeHint { width: 100%; color: var(--muted); font-size: 13px; margin: 0; }
 .dateRange { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .dateRange p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; }
 .dateRange input { font-variant-numeric: tabular-nums; }

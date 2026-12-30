@@ -1,6 +1,13 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { allowedSlots, expiryFor, scheduleFor, windowsFor } from '@/lib/schedule'
+import {
+  allowedSlots,
+  expiryFor,
+  fullDayDatesFor,
+  fullDayWindowsFor,
+  scheduleFor,
+  windowsFor,
+} from '@/lib/schedule'
 
 const zone = 'America/New_York'
 const hours = { start: '00:00', end: '04:00' }
@@ -31,6 +38,26 @@ it('preserves each instance of a repeated half hour across fall back', () => {
     Date.parse('2026-11-01T01:30-04:00'),
     Date.parse('2026-11-01T01:00-05:00'),
   ])
+})
+
+it('creates whole local days across daylight saving and keeps their calendar dates across zone changes', () => {
+  const spring = fullDayWindowsFor(['2027-03-14'], zone)[0]
+  const fall = fullDayWindowsFor(['2027-11-07'], zone)[0]
+  expect(Number(spring.endMs - spring.startMs)).toBe(23 * 60 * 60 * 1000)
+  expect(Number(fall.endMs - fall.startMs)).toBe(25 * 60 * 60 * 1000)
+
+  const dates = ['2027-01-05', '2027-01-07']
+  const eastern = fullDayWindowsFor(dates, zone)
+  const pacific = fullDayWindowsFor(dates, 'America/Los_Angeles')
+  expect(fullDayDatesFor(eastern, zone)).toEqual(dates)
+  expect(fullDayDatesFor(pacific, 'America/Los_Angeles')).toEqual(dates)
+  expect(pacific[0].startMs - eastern[0].startMs).toBe(BigInt(3 * 60 * 60 * 1000))
+})
+
+it('rejects invalid full-day dates, duplicate dates and skipped local dates', () => {
+  expect(() => fullDayWindowsFor(['2027-02-29'], zone)).toThrow()
+  expect(() => fullDayWindowsFor(['2027-01-05', '2027-01-05'], zone)).toThrow('distinct dates')
+  expect(() => fullDayWindowsFor(['2011-12-30'], 'Pacific/Apia')).toThrow('does not exist')
 })
 
 it('counts 90 full local days after the last date, even across daylight saving and midnight', () => {

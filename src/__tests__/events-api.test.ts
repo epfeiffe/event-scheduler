@@ -6,6 +6,7 @@ import create from '@/pages/api/events'
 import details from '@/pages/api/events/[id]'
 import respond from '@/pages/api/events/[id]/response'
 import type { EventDetails } from '@/lib/events'
+import { expiryFor, fullDayWindowsFor } from '@/lib/schedule'
 
 const db = vi.hoisted(() => ({
   scheduledEvent: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
@@ -34,18 +35,27 @@ const event: EventDetails = {
   id,
   title,
   timeZone,
+  fullDay: false,
   revision: 1,
   authorHash: hash(author),
   windows,
   expiresAtMs: BigInt(Date.parse('2027-04-06T04:00:00Z')),
   responses: [
-    { id: 'one', eventId: id, name: 'Sam', ownerHash: hash(author), slotsMs: [BigInt(next)] },
+    {
+      id: 'one',
+      eventId: id,
+      name: 'Sam',
+      ownerHash: hash(author),
+      slotsMs: [BigInt(next)],
+      availableDates: [],
+    },
     {
       id: 'two',
       eventId: id,
       name: 'Sam',
       ownerHash: hash(guest),
       slotsMs: [first, next, last].map(BigInt),
+      availableDates: [],
     },
   ],
 }
@@ -96,6 +106,7 @@ describe('Event links and ownership', () => {
     expect(db.scheduledEvent.create.mock.calls[0][0].data).toEqual({
       title,
       timeZone,
+      fullDay: false,
       authorHash: hash(author),
       expiresAtMs: event.expiresAtMs,
       windows: { create: windows.map(({ startMs, endMs }) => ({ startMs, endMs })) },
@@ -103,6 +114,7 @@ describe('Event links and ownership', () => {
     expect(result.data).toEqual({
       title,
       timeZone,
+      fullDay: false,
       id,
       revision: 1,
       isAuthor: true,
@@ -116,14 +128,42 @@ describe('Event links and ownership', () => {
     )
   })
 
+  it('creates full-day windows at local midnight without changing the date-level input', async () => {
+    const dates = ['2027-03-14', '2027-03-15']
+    const fullEvent: EventDetails = {
+      ...event,
+      fullDay: true,
+      windows: fullDayWindowsFor(dates, timeZone).map((window) => ({ eventId: id, ...window })),
+      responses: [],
+    }
+    db.scheduledEvent.create.mockResolvedValue(fullEvent)
+    const result = await request(
+      create,
+      'POST',
+      { title, timeZone, fullDay: true, schedule: { dates } },
+      { device: author },
+    )
+    expect(result.status).toBe(201)
+    expect(db.scheduledEvent.create.mock.calls[0][0].data).toEqual({
+      title,
+      timeZone,
+      fullDay: true,
+      authorHash: hash(author),
+      expiresAtMs: expiryFor(fullEvent.windows, timeZone),
+      windows: { create: fullEvent.windows.map(({ startMs, endMs }) => ({ startMs, endMs })) },
+    })
+    expect(result.data.editSchedule).toEqual({ dates })
+    expect(result.data.fullDay).toBe(true)
+  })
+
   it('keeps duplicate names and individual availability visible without leaking edit credentials', async () => {
     const result = await request(details, 'GET')
     expect(result.status).toBe(200)
     expect(result.header).toHaveBeenCalledWith('Cache-Control', 'private, no-store')
     expect(result.data.isAuthor).toBe(false)
     expect(result.data.responses).toEqual([
-      { id: 'one', name: 'Sam', mine: false, slots: [next] },
-      { id: 'two', name: 'Sam', mine: false, slots: [first, next, last] },
+      { id: 'one', name: 'Sam', mine: false, slots: [next], dates: [] },
+      { id: 'two', name: 'Sam', mine: false, slots: [first, next, last], dates: [] },
     ])
     expect(JSON.stringify(result.data)).not.toMatch(/hash|owner|cookie/i)
     const own = await request(details, 'GET', undefined, { device: guest })
@@ -160,6 +200,7 @@ describe('Event links and ownership', () => {
     expect(db.scheduledEvent.update.mock.calls[0][0].data).toStrictEqual({
       title: undefined,
       timeZone: zone,
+      fullDay: undefined,
       expiresAtMs: BigInt(Date.parse('2027-04-06T07:00Z')),
       revision: { increment: 1 },
       windows: undefined,
@@ -196,6 +237,67 @@ describe('Event links and ownership', () => {
     expect(data.responses.update).toEqual([{ where: { id: 'two' }, data: { slotsMs: [BigInt(next)] } }])
     expect(db.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable' })
   })
+
+  it('clears every response when the author changes between timed and full-day modes', async () => {
+    db.scheduledEvent.update.mockResolvedValue({ ...event, fullDay: true })
+    await request(
+      details,
+      'PATCH',
+      { revision: 1, fullDay: true, schedule: { dates: ['2027-01-03'] } },
+      { device: author },
+    )
+    const { data } = db.scheduledEvent.update.mock.calls[0][0]
+    expect(data.fullDay).toBe(true)
+    expect(data.responses).toEqual({ deleteMany: {} })
+    expect(data.windows.create).toEqual(fullDayWindowsFor(['2027-01-03'], timeZone))
+    expect(db.eventResponse.findMany).not.toHaveBeenCalled()
+  })
+
+  it('keeps full-day dates across a timezone change and drops only dates removed from the schedule', async () => {
+    const dates = ['2027-01-03', '2027-01-05']
+    const fullEvent: EventDetails = {
+      ...event,
+      fullDay: true,
+      windows: fullDayWindowsFor(dates, timeZone).map((window) => ({ eventId: id, ...window })),
+      responses: [],
+    }
+    db.scheduledEvent.findUnique.mockResolvedValue(fullEvent)
+    db.eventResponse.findMany.mockResolvedValue([
+      { id: 'one', availableDates: dates },
+      { id: 'two', availableDates: ['2027-01-05'] },
+    ])
+    db.scheduledEvent.update.mockResolvedValue({ ...fullEvent, timeZone: 'America/Los_Angeles' })
+    await request(
+      details,
+      'PATCH',
+      { revision: 1, fullDay: true, timeZone: 'America/Los_Angeles', schedule: { dates: ['2027-01-05'] } },
+      { device: author },
+    )
+    const { data } = db.scheduledEvent.update.mock.calls[0][0]
+    expect(data.windows.create).toEqual(fullDayWindowsFor(['2027-01-05'], 'America/Los_Angeles'))
+    expect(data.responses.update).toEqual([{ where: { id: 'one' }, data: { availableDates: ['2027-01-05'] } }])
+  })
+
+  it('shifts full-day boundaries to the new timezone while keeping selected dates', async () => {
+    const dates = ['2027-01-03']
+    const fullEvent: EventDetails = {
+      ...event,
+      fullDay: true,
+      windows: fullDayWindowsFor(dates, timeZone).map((window) => ({ eventId: id, ...window })),
+      responses: [],
+    }
+    db.scheduledEvent.findUnique.mockResolvedValue(fullEvent)
+    db.scheduledEvent.update.mockResolvedValue({ ...fullEvent, timeZone: 'America/Los_Angeles' })
+    await request(
+      details,
+      'PATCH',
+      { revision: 1, fullDay: true, timeZone: 'America/Los_Angeles' },
+      { device: author },
+    )
+    const { data } = db.scheduledEvent.update.mock.calls[0][0]
+    expect(data.windows).toEqual({ deleteMany: {}, create: fullDayWindowsFor(dates, 'America/Los_Angeles') })
+    expect(data.responses).toBeUndefined()
+  })
 })
 
 describe('Saving a response', () => {
@@ -206,7 +308,7 @@ describe('Saving a response', () => {
     const result = await request(respond, 'PUT', answer, { device: guest })
     expect(result.data).toEqual({ id: 'two' })
     const key = { eventId: id, ownerHash: hash(guest) }
-    const data = { name: 'Sam', slotsMs: [BigInt(first), BigInt(last)] }
+    const data = { name: 'Sam', slotsMs: [BigInt(first), BigInt(last)], availableDates: [] }
     expect(db.eventResponse.upsert).toHaveBeenCalledWith({
       where: { eventId_ownerHash: key },
       create: { ...key, ...data },
@@ -224,6 +326,40 @@ describe('Saving a response', () => {
       expect(db.eventResponse.upsert).not.toHaveBeenCalled()
     },
   )
+
+  it('saves date-level full-day responses and rejects dates outside the event', async () => {
+    const dates = ['2027-01-03', '2027-01-05']
+    db.scheduledEvent.findUnique.mockResolvedValue({
+      ...event,
+      fullDay: true,
+      windows: fullDayWindowsFor(dates, timeZone).map((window) => ({ eventId: id, ...window })),
+    })
+    db.eventResponse.upsert.mockResolvedValue({ id: 'two' })
+    const result = await request(
+      respond,
+      'PUT',
+      { revision: 1, name: ' Sam ', dates: ['2027-01-05', '2027-01-03', '2027-01-05'] },
+      { device: guest },
+    )
+    expect(result.status).toBe(200)
+    expect(db.eventResponse.upsert.mock.calls[0][0].create).toEqual({
+      eventId: id,
+      ownerHash: hash(guest),
+      name: 'Sam',
+      slotsMs: [],
+      availableDates: dates,
+    })
+    const invalid = await request(
+      respond,
+      'PUT',
+      { revision: 1, name: 'Sam', dates: ['2027-01-04'] },
+      { device: guest },
+    )
+    expect(invalid.status).toBe(400)
+    const wrongShape = await request(respond, 'PUT', { revision: 1, name: 'Sam', slots: [] }, { device: guest })
+    expect(wrongShape.status).toBe(400)
+    expect(db.eventResponse.upsert).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('Invalid requests and storage failures', () => {
@@ -248,6 +384,8 @@ describe('Invalid requests and storage failures', () => {
     { schedule: { ...schedule, dates: ['2027-02-29'] } },
     { schedule: { ...schedule, dates: [] } },
     { schedule: { ...schedule, end: '09:15' } },
+    { fullDay: true, schedule },
+    { fullDay: false, schedule: { dates: ['2027-01-05'] } },
     { authorHash: hash(guest) },
   ])('rejects invalid event fields %j', async (bad) => {
     expect((await request(create, 'POST', { ...input, ...bad }, { device: author })).status).toBe(400)

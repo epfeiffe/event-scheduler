@@ -17,6 +17,7 @@ const event: SharedEvent = {
   id,
   title: 'Dinner',
   timeZone: 'America/New_York',
+  fullDay: false,
   isAuthor: true,
   editSchedule: { dates: ['2027-01-05'], start: '17:00', end: '21:00' },
   revision: 1,
@@ -81,6 +82,7 @@ it('validates a draft, supports disjoint dates across months and routes to only 
   expect(body(0)).toEqual({
     title: 'Dinner',
     timeZone: event.timeZone,
+    fullDay: false,
     schedule: {
       dates: ['2026-12-31', '2027-01-05'],
       start: '17:00',
@@ -115,7 +117,7 @@ it('retains the latest saved response through cancel and a zone-only edit with t
   expect(screen.getByText('Availability saved')).toBeTruthy()
   expect(button('Tue, Jan 5, 5 PM to 5:30 PM').getAttribute('aria-pressed')).toBe('true')
   click('Edit event')
-  fireEvent.click(screen.getByLabelText('Change dates or hours'))
+  fireEvent.click(screen.getByLabelText('Change dates or availability type'))
   chooseZone('Los Angeles', /Los Angeles/)
   click('Save changes')
   await screen.findByText('Dinner')
@@ -159,10 +161,10 @@ it('lets the author cancel, change the zone without rebuilding windows, or expli
   chooseZone('Los Angeles', /Los Angeles/)
   click('Save changes')
   await screen.findByText('Dinner')
-  expect(body(1)).toEqual({ title: 'Dinner', timeZone: 'America/Los_Angeles', revision: 1 })
+  expect(body(1)).toEqual({ title: 'Dinner', timeZone: 'America/Los_Angeles', fullDay: false, revision: 1 })
   expect(fetcher.mock.calls[1][1].method).toBe('PATCH')
   click('Edit event')
-  fireEvent.click(screen.getByLabelText('Change dates or hours'))
+  fireEvent.click(screen.getByLabelText('Change dates or availability type'))
   set('End time', '19:30')
   click('Save changes')
   expect((await screen.findByRole('alert')).textContent).toBe('Schedule changed.')
@@ -228,6 +230,122 @@ it('requires both endpoints before saving a continuous date range', () => {
   expect(fetcher).not.toHaveBeenCalled()
 })
 
+it('creates a full-day event with one date-level availability response per date', async () => {
+  const fullDayEvent: SharedEvent = {
+    ...event,
+    fullDay: true,
+    editSchedule: { dates: ['2027-01-05'] },
+    windows: [{ start: Date.parse('2027-01-05T05:00Z'), end: Date.parse('2027-01-06T05:00Z') }],
+  }
+  fetcher.mockResolvedValueOnce(response(fullDayEvent, 201))
+  mount(<Home />)
+  set('Event title', 'Whole day meetup')
+  fireEvent.click(screen.getByLabelText('Whole day'))
+  click('Next month')
+  click('Tuesday, January 5, 2027')
+  expect(screen.queryByLabelText('Start time')).toBeNull()
+  click('Create event')
+  await waitFor(() => expect(push).toHaveBeenCalledWith('/e/' + id))
+  expect(body(0)).toEqual({
+    title: 'Whole day meetup',
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    fullDay: true,
+    schedule: { dates: ['2027-01-05'] },
+  })
+})
+
+it('confirms a saved-response reset before switching an existing event type', async () => {
+  const fullDayEvent: SharedEvent = {
+    ...event,
+    fullDay: true,
+    editSchedule: { dates: ['2027-01-05'] },
+    windows: [{ start: Date.parse('2027-01-05T05:00Z'), end: Date.parse('2027-01-06T05:00Z') }],
+    revision: 2,
+  }
+  fetcher
+    .mockResolvedValueOnce(response(event))
+    .mockResolvedValueOnce(response(fullDayEvent))
+  mount(<EventPage />)
+  await screen.findByText('Dinner')
+  click('Edit event')
+  fireEvent.click(screen.getByLabelText('Change dates or availability type'))
+  fireEvent.click(screen.getByLabelText('Whole day'))
+  expect(screen.getByRole('alertdialog').textContent).toContain('Everyone will need to respond again')
+  click('Keep current type')
+  expect((screen.getByLabelText('Daily time window') as HTMLInputElement).checked).toBe(true)
+  fireEvent.click(screen.getByLabelText('Whole day'))
+  click('Change type')
+  expect((screen.getByLabelText('Whole day') as HTMLInputElement).checked).toBe(true)
+  click('Save changes')
+  await screen.findByText('Dinner')
+  expect(body(1)).toEqual({
+    title: 'Dinner',
+    timeZone: event.timeZone,
+    fullDay: true,
+    revision: event.revision,
+    schedule: { dates: ['2027-01-05'] },
+  })
+})
+
+it('keeps full-day dates as whole days in a new event timezone without sending a date edit', async () => {
+  const fullDayEvent: SharedEvent = {
+    ...event,
+    fullDay: true,
+    editSchedule: { dates: ['2027-01-05'] },
+    windows: [{ start: Date.parse('2027-01-05T05:00Z'), end: Date.parse('2027-01-06T05:00Z') }],
+  }
+  const pacific = {
+    ...fullDayEvent,
+    timeZone: 'America/Los_Angeles',
+    windows: [{ start: Date.parse('2027-01-05T08:00Z'), end: Date.parse('2027-01-06T08:00Z') }],
+    revision: 2,
+  }
+  fetcher.mockResolvedValueOnce(response(fullDayEvent)).mockResolvedValueOnce(response(pacific))
+  mount(<EventPage />)
+  await screen.findByText('Dinner')
+  click('Edit event')
+  expect(screen.getByText(/same dates as whole days in the new zone/)).toBeTruthy()
+  chooseZone('Los Angeles', /Los Angeles/)
+  click('Save changes')
+  await screen.findByText(/Whole-day dates · America\/Los Angeles/)
+  expect(body(1)).toEqual({
+    title: 'Dinner',
+    timeZone: 'America/Los_Angeles',
+    fullDay: true,
+    revision: event.revision,
+  })
+})
+
+it('lets the author switch a full-day event back to timed availability after confirming the response reset', async () => {
+  const fullDayEvent: SharedEvent = {
+    ...event,
+    fullDay: true,
+    editSchedule: { dates: ['2027-01-05'] },
+    windows: [{ start: Date.parse('2027-01-05T05:00Z'), end: Date.parse('2027-01-06T05:00Z') }],
+  }
+  const timedEvent = { ...event, revision: 2 }
+  fetcher.mockResolvedValueOnce(response(fullDayEvent)).mockResolvedValueOnce(response(timedEvent))
+  mount(<EventPage />)
+  await screen.findByText('Dinner')
+  click('Edit event')
+  fireEvent.click(screen.getByLabelText('Change dates or availability type'))
+  fireEvent.click(screen.getByLabelText('Daily time window'))
+  expect(screen.getByRole('alertdialog').textContent).toContain('Everyone will need to respond again')
+  click('Change type')
+  expect((screen.getByLabelText('Daily time window') as HTMLInputElement).checked).toBe(true)
+  set('Start time', '09:00')
+  set('End time', '17:00')
+  click('Save changes')
+  await screen.findByText('Dinner')
+  expect(body(1)).toEqual({
+    title: 'Dinner',
+    timeZone: event.timeZone,
+    fullDay: false,
+    revision: fullDayEvent.revision,
+    schedule: { dates: ['2027-01-05'], start: '09:00', end: '17:00' },
+  })
+})
+
 it('retries an unavailable event and handles an offline connection or non-JSON error', async () => {
   fetcher
     .mockResolvedValueOnce(response({}, 503))
@@ -262,7 +380,7 @@ it('explains when a converted schedule requires explicit replacement', async () 
   mount(<EventPage />)
   await screen.findByText('Dinner')
   click('Edit event')
-  fireEvent.click(screen.getByLabelText('Change dates or hours'))
+  fireEvent.click(screen.getByLabelText('Change dates or availability type'))
   expect(screen.getByText(/Choose all dates and hours/)).toBeTruthy()
   click('Save changes')
   expect(screen.getByRole('alert').textContent).toContain('date')

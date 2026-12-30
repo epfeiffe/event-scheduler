@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Prisma, PrismaClient } from '@/generated/prisma/client'
 import { parse } from './event-api'
-import { EventError, scheduleFor } from './schedule'
+import { EventError, fullDayDatesFor, scheduleFor } from './schedule'
 
 export const includeDetails = {
   windows: { orderBy: { startMs: 'asc' } },
@@ -17,15 +17,21 @@ export function publicEvent(event: EventDetails, owner: string | null) {
     id: event.id,
     title: event.title,
     timeZone: event.timeZone,
+    fullDay: event.fullDay,
     revision: event.revision,
     isAuthor,
-    ...(isAuthor && { editSchedule: scheduleFor(event.windows, event.timeZone) }),
+    ...(isAuthor && {
+      editSchedule: event.fullDay
+        ? { dates: fullDayDatesFor(event.windows, event.timeZone) }
+        : scheduleFor(event.windows, event.timeZone),
+    }),
     windows: event.windows.map(({ startMs, endMs }) => ({ start: Number(startMs), end: Number(endMs) })),
-    responses: event.responses.map(({ id, ownerHash, name, slotsMs }) => ({
+    responses: event.responses.map(({ id, ownerHash, name, slotsMs, availableDates }) => ({
       id,
       name,
       mine: ownerHash === owner,
       slots: slotsMs.map(Number),
+      dates: availableDates,
     })),
   }
 }

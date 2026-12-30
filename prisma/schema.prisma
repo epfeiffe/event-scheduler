@@ -25,6 +25,7 @@ model ScheduledEvent {
   id          String          @id @default(uuid()) @db.Uuid
   title       String
   timeZone    String
+  fullDay     Boolean         @default(false)
   authorHash  String
   revision    Int             @default(1)
   expiresAtMs BigInt
@@ -50,6 +51,7 @@ model EventResponse {
   ownerHash String
   name      String
   slotsMs   BigInt[]
+  availableDates String[] @default([])
 
   @@unique([eventId, ownerHash])
 }
